@@ -30,6 +30,7 @@ func _hit(impact: float, split := false) -> void:
 	var target: CharacterActor = game.bot
 	if split:
 		game.local_players.join_device(6, target)
+		game.local_players.join_device(7)
 		attacker = game.bot
 		target = game.player
 	var head: HeadSystem = game.king_head
@@ -41,6 +42,16 @@ func _hit(impact: float, split := false) -> void:
 	if head.state != HeadSystem.State.WORN or target.action_state != CharacterActor.ActionState.STANDING:
 		failures.append("Expected a standing carrier before impact")
 	target.receive_lunge(attacker, impact)
+	var burst := game.get_node_or_null("ImpactBurst") as MeshInstance3D
+	if burst == null or burst.material_override.get_shader_parameter("heavy") != (impact >= Tuning.KNOCKOFF_IMPACT_THRESHOLD):
+		failures.append("Missing or wrong strength contact burst at %s" % impact)
+	var seats: Array = game.local_players.members
+	if is_zero_approx(seats[0].source_camera.v_offset):
+		failures.append("No camera impulse on contact")
+	if split:
+		game.local_players._sync_view_cameras()
+		if seats[0].view_camera.v_offset * seats[1].view_camera.v_offset >= 0.0 or not is_zero_approx(seats[2].view_camera.v_offset):
+			failures.append("Attacker and defender should recoil oppositely without disturbing spectators")
 	await process_frame
 	await process_frame
 	var message: String = game.hud._context_feedback
@@ -59,5 +70,8 @@ func _hit(impact: float, split := false) -> void:
 		failures.append("Wrong number of crown releases or broadcasts")
 	if game.has_node("CrownChips") != lost:
 		failures.append("Wood chips must follow the actual crown loss")
+	await create_timer(0.38).timeout
+	if game.has_node("ImpactBurst") or not is_zero_approx(seats[0].source_camera.v_offset):
+		failures.append("Impact feedback must expire and restore camera framing")
 	game.free()
 	await process_frame

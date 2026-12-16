@@ -91,10 +91,13 @@ func _run() -> void:
 	_check(actor.global_position.distance_to(position) < 0.01 and rig.get_upper_body().global_position.distance_to(upper) < 0.01, "No local physics drift")
 	_check(not game.get_node("BotBrain").is_physics_processing() and not game.is_physics_processing(), "No local BOT or wear simulation")
 	var impacts := []
+	var bursts := []
 	actor.lunge_hit.connect(func(_source, _target, speed): impacts.append(speed))
+	game.impact_confirmed.connect(func(_source, _target, speed): bursts.append(speed))
 	reader.apply(game, dropped)
 	reader.apply(game, dropped)
 	_check(impacts == [18.0], "Duplicate hit cues suppressed")
+	_check(game.has_node("ImpactBurst") and bursts == [18.0], "Replica must render one hit without replaying gameplay")
 	_check(actor.abilities.frog.get_child_count() == 1, "Short-lived tongue effect is shown once")
 	_check(not actor.is_carrier and game.king_head.carrier_node == null and game.king_head.is_grabbed() and hand.held_body == game.king_head, "Drop and grip")
 	_check(game.match_controller._held_participants == [actor.participant_id], "Holder HUD")

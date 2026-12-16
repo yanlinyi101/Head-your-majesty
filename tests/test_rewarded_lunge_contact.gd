@@ -36,6 +36,8 @@ func _run() -> void:
 	await _frames(18)
 	_press(KEY_C)
 	var observed_roll := false
+	var cues: Array[StringName] = []
+	game.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
 	var roll_ticks := 0
 	for tick in 130:
 		await physics_frame
@@ -53,6 +55,8 @@ func _run() -> void:
 			break
 	if not observed_roll or opponent.is_carrier or game.king_head.state == HeadSystem.State.WORN:
 		return _fail("Armed keyboard lunge did not roll the opponent and dislodge the crown at the end.")
+	if cues.count(&"heavy_hit") != 1 or cues.has(&"miss"):
+		return _fail("The rolling strike should sound like one heavy hit and never a miss.")
 	if game.victory_rewards.remaining(player, "bowling") < 29.0:
 		return _fail("The successful contact did not start a new personal charge.")
 	print("REWARDED LUNGE CONTACT PASSED: keyboard 4/C, retained miss, crown worn in motion, crown loose at roll end")

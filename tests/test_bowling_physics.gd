@@ -27,6 +27,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var ball: AnimalHead = field.get_heads()[1]
+	var cues: Array[StringName] = []
+	game.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
 	for head: AnimalHead in field.get_heads():
 		_check(absf(head.global_position.x) < 0.1 and head.get_node("Visual").mesh != null, "Actual animal head at midfield")
 	# Kick the same midfield ball twice, once towards the opponent, once into our own guards.
@@ -42,6 +44,7 @@ func _run() -> void:
 		if forward < 0:
 			ball.linear_velocity = Vector3.RIGHT
 		var before: Dictionary = game.match_controller.team_scores.duplicate()
+		cues.clear()
 		_press_c()
 		var max_forward_speed := 0.0
 		var beneficiary := "coral" if forward > 0 else "teal"
@@ -52,6 +55,7 @@ func _run() -> void:
 				break
 		print("SHOT dir=", forward, " speed=", max_forward_speed, " result=", game.match_controller.team_scores)
 		_check(max_forward_speed > 6, "A fresh C lunge must kick this ball in the new direction")
+		_check(cues.count(&"heavy_hit") == 1 and not cues.has(&"miss"), "Each actual ball strike sounds once without a miss")
 		_check(game.match_controller.team_scores[beneficiary] == before[beneficiary] + 1, "Guard belongs to the defending team, including own goals")
 		# Clear the impact site and verify the physical fall and reset.
 		ball.freeze = true

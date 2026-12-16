@@ -60,15 +60,20 @@ func _run() -> void:
 	actor.request_lunge()
 	await _frames(45)
 	_expect(cues.has(&"swish") and cues.has(&"miss"), "An unopposed ordinary lunge did not have a distinct miss")
+	_expect(not cues.has(&"body_hit") and not cues.has(&"heavy_hit"), "A miss sounded like a hit")
 
 	# Exercise the real impact entry point, which emits lunge_hit on the defender.
 	var defender: CharacterActor = game.bot
+	var normal_db: float = sound._music.volume_db
 	defender.receive_lunge(actor, 4.0)
+	_expect(is_equal_approx(sound._music.volume_db, normal_db), "A glancing hit ducked the music")
 	defender.receive_lunge(actor, 12.0)
+	_expect(sound._music.volume_db <= normal_db - 6.0, "A heavy impact was not given space in the mix")
 	_expect(cues.has(&"body_hit") and cues.has(&"heavy_hit"), "Impact strengths did not select distinct recordings")
 	ctrl.team_scores["coral"] = 72
 	ctrl.team_score_changed.emit("coral", 72)
 	await _frames(80)
+	_expect(is_equal_approx(sound._music.volume_db, normal_db), "Music did not recover from a heavy hit")
 	_expect(sound._director.is_match_point(), "The test score did not reach match point")
 	_expect(sound._music.playing and sound._music.stream == music, "Match point did not continue the main track")
 	# Keep actual contest input stable for the mixer while the scene's world is frozen.

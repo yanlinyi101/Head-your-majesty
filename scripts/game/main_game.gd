@@ -4,6 +4,7 @@ const EventLog := preload("res://scripts/util/event_log.gd")
 const MatchController := preload("res://scripts/game/match_controller.gd")
 const AnimalHeadScene := preload("res://scenes/AnimalHead.tscn")
 const CrownChipsScene := preload("res://scenes/feedback/CrownChips.tscn")
+const ImpactBurstScene := preload("res://scenes/feedback/ImpactBurst.tscn")
 const LocalPlayersScript := preload("res://scripts/game/local_players.gd")
 const ControlBindings := preload("res://scripts/util/control_bindings.gd")
 const ControlSettings := preload("res://scripts/ui/control_settings.gd")
@@ -18,6 +19,7 @@ const LUNGE_COVER_LAYER := 1 << 4
 const TEAM_SCENES := PlaytestFlow.SCENES
 
 signal lunge_double_head_drop(attacker: CharacterActor, target: CharacterActor)
+signal impact_confirmed(attacker: CharacterActor, target: Node3D, speed: float)
 
 @export var team_mode := false
 @export var practice_mode := false
@@ -62,6 +64,7 @@ func _ready() -> void:
 		match_presentation.name = "MatchPresentation"
 		add_child(match_presentation)
 	match_controller.event_log = event_log
+	impact_confirmed.connect(_show_impact)
 	actors.clear()
 	for child in get_children():
 		if child is CharacterActor:
@@ -70,6 +73,8 @@ func _ready() -> void:
 		spawn_positions[actor] = actor.global_position
 		actor.abilities.state.drawn.connect(_on_ultra_drawn.bind(actor))
 		match_controller.add_participant(actor.participant_id, actor.team_id if team_mode else "")
+		# Replicas replay this signal with the gameplay callback disconnected.
+		actor.lunge_hit.connect(impact_confirmed.emit)
 		actor.lunge_hit.connect(_on_lunge_hit)
 		actor.lunge_started.connect(_on_lunge_started)
 		actor.lunge_blocked.connect(_on_lunge_blocked)
@@ -562,6 +567,7 @@ func _check_lunge_contacts() -> void:
 			var attacker_lost_animal_head := attacker_species_before != "" and str(attacker_loadout.get_part("head")) == ""
 			var target_was_carrier := target.is_carrier
 			if victory_rewards != null and victory_rewards.consume_roll(attacker, target):
+				impact_confirmed.emit(attacker, target, closing_speed)
 				continue
 			target.receive_lunge(attacker, closing_speed)
 			if attacker_lost_animal_head and target_was_carrier and not target.is_carrier:
@@ -616,6 +622,23 @@ func _actor_by_id(participant_id: String) -> CharacterActor:
 		if actor.participant_id == participant_id:
 			return actor
 	return null
+
+func _show_impact(attacker: CharacterActor, target: Node3D, speed: float) -> void:
+	if match_controller._finished:
+		return
+	var heavy := speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD
+	var burst := ImpactBurstScene.instantiate() as MeshInstance3D
+	add_child(burst)
+	# Stay on the defender even when the contact came from a thrown head.
+	burst.global_position = target.global_position + (attacker.global_position - target.global_position).limit_length(0.32)
+	if target is CharacterActor:
+		burst.global_position.y += 0.32
+	var material := burst.material_override as ShaderMaterial
+	material.set_shader_parameter("heavy", heavy)
+	material.set_shader_parameter("accent", Color("f97964") if attacker.team_id == "coral" else Color("67d3c7"))
+	var tween := burst.create_tween()
+	tween.tween_property(material, "shader_parameter/progress", 1.0, 0.29 if heavy else 0.19)
+	tween.tween_callback(burst.queue_free)
 
 func _on_lunge_hit(attacker: CharacterActor, target: CharacterActor, impact: float) -> void:
 	var was_carrier := target.is_carrier

@@ -35,6 +35,7 @@ func setup(main_node: Node) -> void:
 	if _configured or main_node == null:
 		return
 	main = main_node
+	main.impact_confirmed.connect(_on_impact)
 	var controller = main.get_node_or_null("PlayerController")
 	var player: CharacterActor = controller.actor if controller != null else null
 	if player != null:
@@ -445,6 +446,26 @@ func _set_cell_layout(cell: Control, index: int, player_count: int) -> void:
 		cell.anchor_top = float(index / 2) * 0.5
 		cell.anchor_bottom = float(index / 2 + 1) * 0.5
 
+func _on_impact(attacker: CharacterActor, target: Node3D, speed: float) -> void:
+	if _finished:
+		return
+	var heavy := speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD
+	for member in members:
+		if member.actor != attacker and member.actor != target:
+			continue
+		var camera := member.source_camera as Camera3D
+		var kick := (0.11 if heavy else 0.04) * (1.0 if member.actor == attacker else -1.0)
+		# Offset only the projection. Keep the spring arm, aim and input unchanged.
+		if member.has("recoil"):
+			member.recoil.kill()
+		camera.v_offset = kick
+		var recoil := camera.create_tween()
+		member.recoil = recoil
+		recoil.tween_property(camera, "v_offset", -kick * 0.35, 0.056).set_delay(0.018)
+		recoil.tween_property(camera, "v_offset", 0.0, 0.09).set_trans(Tween.TRANS_QUAD)
+		if member.device_id >= 0 and Input.get_connected_joypads().has(member.device_id):
+			Input.start_joy_vibration(member.device_id, 0.45 if heavy else 0.22, 0.52 if heavy else 0.08, 0.11 if heavy else 0.06)
+
 func _sync_view_cameras() -> void:
 	for member in members:
 		var source := member.source_camera as Camera3D
@@ -454,6 +475,7 @@ func _sync_view_cameras() -> void:
 		view.global_transform = source.global_transform
 		view.projection = source.projection
 		view.fov = source.fov
+		view.v_offset = source.v_offset
 		view.size = source.size
 		view.near = source.near
 		view.far = source.far

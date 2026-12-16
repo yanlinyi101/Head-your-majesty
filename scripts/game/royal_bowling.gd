@@ -110,6 +110,7 @@ func _try_strike(actor: CharacterActor, head: AnimalHead) -> void:
 	head.apply_central_impulse((shot - horizontal) * head.mass)
 	var radius: float = head.get_node("CollisionShape3D").shape.radius
 	head.angular_velocity = Vector3.UP.cross(shot) / radius
+	game.impact_confirmed.emit(actor, head, shot.length())
 
 func is_ball_held(head: AnimalHead) -> bool:
 	if head.has_meta("held_by_crab") or head.has_meta("talon_holder"):

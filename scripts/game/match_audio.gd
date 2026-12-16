@@ -47,7 +47,6 @@ func _ready() -> void:
 			_actors.append(actor)
 			_was_grounded[actor] = actor.is_on_floor()
 			actor.lunge_started.connect(_on_lunge)
-			actor.lunge_hit.connect(_on_impact)
 			for hand in actor.get_node("PhysicalRig").get_children():
 				if hand is HandGrabber:
 					hand.grip_secured.connect(_play.bind(&"grip"))
@@ -56,6 +55,7 @@ func _ready() -> void:
 	_head.landed.connect(_play.bind(&"land"))
 	_director.reaction_started.connect(_on_reaction)
 	var game := get_parent()
+	game.impact_confirmed.connect(_on_impact)
 	if game.has_signal("lunge_double_head_drop"):
 		game.lunge_double_head_drop.connect(_on_lunge_double_head_drop)
 	$"../MatchController".match_finished.connect(_on_finished)
@@ -83,9 +83,13 @@ func _on_lunge(actor: CharacterActor) -> void:
 	_pending_miss[actor] = true
 	_play(&"swish")
 
-func _on_impact(attacker: CharacterActor, _target: CharacterActor, impact: float) -> void:
+func _on_impact(attacker: CharacterActor, _target: Node3D, impact: float) -> void:
 	_pending_miss.erase(attacker)
-	_play(&"heavy_hit" if impact >= Tuning.KNOCKOFF_IMPACT_THRESHOLD else &"body_hit")
+	var heavy := impact >= Tuning.KNOCKOFF_IMPACT_THRESHOLD
+	if heavy:
+		# Give the transient priority. The normal mix ramps back in _physics_process.
+		_music.volume_db = -25.0
+	_play(&"heavy_hit" if heavy else &"body_hit")
 
 func _on_lunge_double_head_drop(_attacker: CharacterActor, _target: CharacterActor) -> void:
 	_play(&"cheer")
