@@ -5,13 +5,8 @@ signal chosen(actor_id: String, index: int)
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const TVPlayer := preload("res://scripts/ui/tv_player_overlay.gd")
 const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
-const PORTRAITS := {
-	"cat": preload("res://assets/ui/paper-theater/cat.png"),
-	"eagle": preload("res://assets/ui/paper-theater/eagle.png"),
-	"ram": preload("res://assets/ui/paper-theater/ram.svg"),
-	"crab": preload("res://assets/ui/paper-theater/crab.svg"),
-	"frog": preload("res://assets/ui/paper-theater/frog.svg"),
-}
+const LIMBS := preload("res://assets/ui/telecast/limb-pairs.svg")
+const STRIP_SIZE := Vector2(522, 85)
 const PAIRS := {
 	"cat": {"fore": "猫前爪", "hind": "猫后腿"}, "eagle": {"fore": "鹰双翼", "hind": "鹰后爪"},
 	"ram": {"fore": "羊前蹄", "hind": "羊后蹄"}, "crab": {"fore": "蟹双钳", "hind": "蟹步足"},
@@ -25,8 +20,6 @@ const ABILITIES := {
 const KEY_CHOICES := [KEY_1, KEY_2, KEY_3]
 const PAD_CHOICES := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT]
 const JOYCON_CHOICES := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X]
-const INK := Color("20334a")
-const CREAM := Color("fff3d7")
 
 var _entries: Array = []
 var _root := Control.new()
@@ -37,11 +30,6 @@ func _ready() -> void:
 	_root.name = "PartPickRoot"
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei UI", "Noto Sans CJK SC", "SimHei"])
-	font.font_weight = 700
-	_root.theme = Theme.new()
-	_root.theme.default_font = font
 	add_child(_root)
 	_root.resized.connect(_layout_offers)
 
@@ -62,9 +50,14 @@ func _layout_offers() -> void:
 	for index in _entries.size():
 		var entry: Dictionary = _entries[index]
 		var panel: Control = _root.get_child(index)
-		panel.size = Vector2(412, 70)
+		panel.size = STRIP_SIZE
+		panel.queue_redraw()
 		if entry.total_players == 1:
-			panel.position = Vector2((_root.size.x - panel.size.x) / 2, _root.size.y - 130 - panel.size.y)
+			# Stay below the player and clear of the shared contextual prompt.
+			var scale := TV.scale_for(_root.size)
+			panel.scale = Vector2.ONE * minf(scale * 1.18, _root.size.x / panel.size.x)
+			panel.position = Vector2((_root.size.x - panel.size.x * panel.scale.x) / 2,
+				_root.size.y - 98 * scale - panel.size.y * panel.scale.y).round()
 			continue
 		# Keep the slot badge and the personal Ultra visible on either side.
 		var seat := int(entry.player_number) - 1
@@ -72,24 +65,34 @@ func _layout_offers() -> void:
 		var scale := TV.scale_for(cell)
 		var left := 165 * scale
 		var available := cell.x - left - (TVPlayer.PERSONAL_SIZE.x + 56) * scale
-		panel.scale = Vector2.ONE * clampf(available / panel.size.x, 0.50, 1.15)
+		if available < panel.size.x * 0.48:
+			# Small split views have space beside the opposing Ultra at the top.
+			var top := strip_height + cell.y * (0 if seat < 2 else 1)
+			panel.position = (Vector2(cell.x * (seat % 2), top) + Vector2(18, 18) * scale).round()
+			panel.scale = Vector2.ONE * clampf((cell.x - 375 * scale) / panel.size.x, 0.1, 0.58)
+			continue
+		panel.scale = Vector2.ONE * minf(available / panel.size.x, 1.15)
 		var x := cell.x * (seat % 2) + left + (available - panel.size.x * panel.scale.x) * 0.5
 		var bottom := strip_height + cell.y * (1 if seat < 2 else 2)
 		panel.position = Vector2(x, bottom - 26 * scale - panel.size.y * panel.scale.y).round()
 
+static func pair_icon(species: String, limbs: String) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = LIMBS
+	var cell := LIMBS.get_width() / CharacterLoadout.SPECIES.size()
+	icon.region = Rect2(CharacterLoadout.SPECIES.find(species) * cell, 0 if limbs == "fore" else cell, cell, cell)
+	return icon
+
 func _add_offer(entry: Dictionary) -> void:
-	var panel := PanelContainer.new()
-	var team := Color("ff937b") if entry.team_id == "coral" else Color("78d9c7")
-	var paper := _style(INK, 7, 4)
-	paper.border_color = team
-	paper.border_width_top = 3
-	panel.add_theme_stylebox_override("panel", paper)
+	var panel := Control.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.draw.connect(_draw_offer.bind(panel, entry))
 	_root.add_child(panel)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 2)
-	panel.add_child(stack)
+
+func _draw_offer(panel: Control, entry: Dictionary) -> void:
+	var team := TV.CORAL if entry.team_id == "coral" else TV.TEAL
 	var keys := ["1", "2", "3"]
-	var heading := "选择肢体"
+	var heading := "选择部件"
 	if entry.profile == "pad":
 		keys = ["←", "↑", "→"]
 	elif entry.profile == "joycon":
@@ -97,58 +100,37 @@ func _add_offer(entry: Dictionary) -> void:
 		heading += " · 按住 − / +"
 	if entry.remaining > 1:
 		heading += " ×%d" % entry.remaining
-	stack.add_child(_label(heading, 14, team))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	stack.add_child(row)
-	var cards: Array = entry.get("cards", [])
-	for i in cards.size():
-		_add_card(row, cards[i], keys[i])
-	# All elements pass pointer events through to the match HUD.
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in panel.find_children("*", "Control", true, false):
-		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A short team pennant leaves the middle of the split view clear.
+	var width := ceilf(TV.font().get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 24
+	panel.draw_colored_polygon([Vector2.ZERO, Vector2(width + 11, 0), Vector2(width, 23), Vector2(0, 23)], TV.INK)
+	for i in 2:
+		var x := width + 15 + i * 9
+		panel.draw_colored_polygon([Vector2(x, 0), Vector2(x + 6, 0), Vector2(x - 5, 23), Vector2(x - 11, 23)], team)
+	TV.text(panel, Rect2(10, 0, width, 23), heading, 17, TV.WHITE)
+	panel.draw_rect(Rect2(0, 23, panel.size.x, 62), TV.INK)
+	panel.draw_rect(Rect2(0, 23, panel.size.x, 3), team)
+	for i in entry.cards.size():
+		_draw_card(panel, Vector2(4 + i * 173, 28), entry.cards[i], keys[i])
 
-func _add_card(row: HBoxContainer, card: Dictionary, key: String) -> void:
-	var card_panel := PanelContainer.new()
-	card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card_panel.add_theme_stylebox_override("panel", _style(CREAM, 5, 2))
-	row.add_child(card_panel)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 3)
-	card_panel.add_child(line)
-	var portrait := TextureRect.new()
-	portrait.texture = PORTRAITS[card.species]
-	portrait.custom_minimum_size = Vector2(24, 24)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	line.add_child(portrait)
-	var labels := VBoxContainer.new()
-	labels.add_theme_constant_override("separation", -3)
-	line.add_child(labels)
-	var title: String = PAIRS[card.species][card.limbs]
-	var effect: String = ABILITIES[card.species][card.limbs]
-	if card.get("current", false):
-		effect += " · 已装"
-	labels.add_child(_label("%s　%s" % [key, title], 15, INK))
-	labels.add_child(_label(effect, 13, Color("47596b")))
-
-func _style(color: Color, horizontal: int, vertical: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(5)
-	style.content_margin_left = horizontal
-	style.content_margin_right = horizontal
-	style.content_margin_top = vertical
-	style.content_margin_bottom = vertical
-	return style
-
-func _label(value: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
+func _draw_card(panel: Control, origin: Vector2, card: Dictionary, key: String) -> void:
+	panel.draw_set_transform(origin)
+	var equipped := bool(card.get("current", false))
+	panel.draw_rect(Rect2(0, 0, 168, 53), TV.LIME if equipped else TV.WHITE)
+	panel.draw_colored_polygon([Vector2(0, 0), Vector2(91, 0), Vector2(75, 53), Vector2(0, 53)], Color("c7d5fb"))
+	panel.draw_rect(Rect2(0, 0, 32, 53), TV.BLUE)
+	panel.draw_texture_rect(pair_icon(card.species, card.limbs), Rect2(31, 0, 53, 53), false)
+	if equipped:
+		panel.draw_rect(Rect2(0, 34, 32, 19), TV.INK)
+	# Render glyphs at the final pixel size instead of stretching a small font.
+	var s := panel.scale.x
+	var pixels := Transform2D.IDENTITY.scaled(panel.scale)
+	panel.draw_set_transform(origin, 0, Vector2.ONE / s)
+	var keyboard := key.is_valid_int()
+	TV.text(panel, pixels * Rect2(0, 0, 32, 34 if equipped else 53), key, roundi((29 if keyboard else 26) * s), TV.WHITE, HORIZONTAL_ALIGNMENT_CENTER, keyboard)
+	if equipped:
+		TV.text(panel, pixels * Rect2(0, 34, 32, 19), "已装", roundi(14 * s), TV.LIME, HORIZONTAL_ALIGNMENT_CENTER)
+	TV.text(panel, pixels * Rect2(87, 0, 80, 29), PAIRS[card.species][card.limbs], roundi(22 * s), TV.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	TV.text(panel, pixels * Rect2(87, 27, 80, 23), ABILITIES[card.species][card.limbs], roundi(17 * s), Color("393f5a"), HORIZONTAL_ALIGNMENT_CENTER)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and not event.pressed and event.button_index in [JOY_BUTTON_START, JOY_BUTTON_BACK]:

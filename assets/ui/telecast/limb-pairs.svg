@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="256" viewBox="0 0 320 128">
+  <!-- 64 px cells, fore above hind. Columns follow CharacterLoadout.SPECIES. -->
+  <g stroke="#191932" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Tabby paw -->
+    <g transform="rotate(-17 32 32)">
+      <path fill="#f59a32" d="M17 54V42C-1 33 8 12 18 19C16 5 31 1 33 15C39 2 52 9 48 23C60 15 64 36 48 43L46 54Q32 62 17 54Z"/>
+      <path fill="#ffdc88" stroke="none" d="M17 34C18 18 45 18 48 36L44 48H22Z"/>
+      <path fill="#f16a67" stroke-width="2.5" d="M22 34Q27 25 32 26T43 36Q46 44 38 42Q32 39 26 42Q16 44 22 34Z"/>
+      <g fill="#f16a67" stroke="none">
+        <ellipse cx="15" cy="29" rx="4" ry="5"/>
+        <ellipse cx="25" cy="17" rx="4" ry="5"/>
+        <ellipse cx="40" cy="18" rx="4" ry="5"/>
+        <ellipse cx="53" cy="31" rx="4" ry="5"/>
+      </g>
+      <path fill="#b9582b" stroke="none" d="M19 44L30 48L19 50ZM45 45L34 52H45Z"/>
+    </g>
+    <!-- Eagle wing -->
+    <g transform="translate(64)">
+      <path fill="#e2edff" d="M58 6Q46 15 23 19Q2 21 6 41Q10 57 30 57L26 50Q39 53 48 44L40 42Q52 39 57 27L48 28Q59 19 58 6Z"/>
+      <path fill="#fff" stroke="none" d="M55 11Q47 23 30 30L9 37Q7 24 23 21Q47 17 55 11Z"/>
+      <path fill="#7597c8" stroke="none" d="M23 34Q37 33 48 29L39 35L33 39L41 44L28 44L25 48L20 51L9 42Z"/>
+      <path fill="none" d="M47 28L32 33M40 42L29 41M26 50L20 46"/>
+      <path fill="#ffbc32" d="M6 29L18 25L16 33L28 32L23 42L12 49Q4 42 6 29Z"/>
+      <path fill="#fff3c1" stroke="none" d="M8 31L15 28L10 37Z"/>
+    </g>
+    <!-- Ram sweeping hoof -->
+    <g transform="translate(128)">
+      <path fill="#fff4d7" d="M25 50Q14 61 11 48Q-1 43 9 34Q3 20 17 22Q19 9 30 17Q41 8 45 23L36 43Z"/>
+      <path fill="#d89b6f" stroke="none" d="M13 41Q22 46 23 34L33 28L31 45L19 50Z"/>
+      <path fill="#a96549" d="M17 37L39 18L50 36L24 49Q18 47 17 37Z"/>
+      <path fill="#574260" d="M29 25L43 12Q56 13 59 32L40 43Q39 33 29 25Z"/>
+      <path fill="#b998a9" stroke="none" d="M34 25L44 15Q49 16 51 20L38 29Z"/>
+      <path fill="none" d="M56 23L46 28"/>
+      <path fill="#ffae25" stroke-width="2" d="M10 13L29 4L6 8ZM36 59L59 42L48 56Z"/>
+    </g>
+    <!-- Crab pincer -->
+    <g transform="translate(192)">
+      <path fill="#d74436" d="M11 56Q7 46 14 38L30 44Q26 58 11 56Z"/>
+      <path fill="#ff6948" d="M25 49C-3 36 10 8 39 6L29 19L36 20L29 30L44 24L44 29L58 15C62 43 45 57 25 49Z"/>
+      <path fill="#b72e37" stroke="none" d="M14 33Q31 54 53 30Q51 48 34 49Q19 48 14 33Z"/>
+      <path fill="none" stroke="#ffdb98" stroke-width="5" d="M16 28Q16 21 24 16"/>
+      <path fill="none" stroke="#ffa052" d="M37 39L42 37"/>
+    </g>
+    <!-- Frog palm -->
+    <g transform="translate(256)">
+      <path fill="#83d842" d="M20 51L23 41L9 34C0 34 3 20 12 24L23 28L18 17C8 10 26 1 26 15L31 25L35 12C33 1 50 4 44 15L41 28L51 22C56 11 67 28 55 30L44 42L35 45L32 56Q25 59 20 51Z"/>
+      <path fill="#3eab62" stroke="none" d="M22 51L28 39L18 32L29 35L32 29L34 35L45 32L38 41L33 43L31 55Z"/>
+      <g fill="#ffce4b" stroke="none">
+        <circle cx="9" cy="29" r="3.6"/><circle cx="21" cy="12" r="3.8"/>
+        <circle cx="40" cy="11" r="3.8"/><circle cx="56" cy="24" r="3.6"/>
+      </g>
+    </g>
+    <!-- Tabby spring leg -->
+    <g transform="translate(0 64)">
+      <path fill="#f8a339" d="M34 8Q49 7 55 21L40 33L44 43L32 54L14 54C1 54 5 41 15 40L23 40L20 26Z"/>
+      <path fill="#bf5629" stroke="none" d="M34 11L43 23L30 16ZM26 21L35 31L22 26ZM39 36L29 40L42 43Z"/>
+      <path fill="#fff1cc" d="M30 54H13C2 54 5 41 15 40H22Q32 42 30 54Z"/>
+      <path fill="none" stroke-width="2.5" d="M15 53L16 48M22 53L23 48"/>
+      <path fill="none" stroke="#3045ad" d="M8 30L20 13M8 20L14 11M47 51L58 35"/>
+    </g>
+    <!-- Eagle talons -->
+    <g transform="translate(64 64)">
+      <path fill="#ffb52e" d="M33 12L50 17L43 32Q54 31 57 49L44 43L34 39L18 45L6 44Q7 28 24 28Z"/>
+      <path fill="#ffdb68" stroke="none" d="M11 39Q16 30 25 31L35 20L37 26L28 36Z"/>
+      <path fill="#fff" d="M27 7L55 9L54 26L47 21L43 28L38 21L24 23Z"/>
+      <path fill="#4f425b" d="M7 41L16 43L10 55Q5 50 7 41ZM49 43L56 40Q61 48 54 55ZM29 45L39 47L30 58Q27 56 29 45Z"/>
+      <path fill="#ffbd32" d="M39 32Q41 37 39 47L27 46L27 37"/>
+    </g>
+    <!-- Ram back kick -->
+    <g transform="translate(128 64)">
+      <path fill="#ffe7bd" d="M55 18Q65 27 56 32Q58 47 46 43Q37 55 30 43L33 24L41 13Q51 5 55 18Z"/>
+      <path fill="#b57352" d="M22 9L36 27L45 22L53 34L32 46L13 16Z"/>
+      <path fill="#604761" d="M6 11L20 7L32 23L18 35L5 23Z"/>
+      <path fill="#b998a9" stroke="none" d="M8 12L19 9L23 15L11 20Z"/>
+      <path fill="none" d="M6 13L13 21"/>
+      <path fill="#ffae25" stroke-width="2" d="M8 38Q16 51 38 57L16 55ZM32 8L41 7L35 17Z"/>
+    </g>
+    <!-- Crab walking legs -->
+    <g transform="translate(192 64)">
+      <path fill="#df4739" d="M41 27L59 32L53 50L43 37L31 35ZM14 20L22 24L10 36L4 45L5 26Z"/>
+      <path fill="#ff7750" d="M12 13L33 8L52 19L45 33L24 36L12 30Z"/>
+      <path fill="#ffbf7e" stroke="none" d="M15 16L33 11L45 18L30 15L17 21Z"/>
+      <path fill="#ff6948" d="M22 26L32 32L20 44L15 56Q10 47 13 36ZM36 25L46 29L44 42L35 58L31 42Z"/>
+      <path fill="none" d="M13 38L20 43M32 42H44"/>
+    </g>
+    <!-- Frog leaping leg -->
+    <g transform="translate(256 64)">
+      <path fill="#86df43" d="M42 8Q60 12 56 29Q53 38 31 34L44 45L32 54L24 48L19 54Q16 61 10 56Q7 52 13 48L17 43L9 44Q0 46 5 37L22 34L14 24Q11 17 23 16Z"/>
+      <path fill="#379d58" stroke="none" d="M20 24Q32 32 48 17Q56 29 43 31L26 30L40 45L32 51L26 45L31 42Z"/>
+      <circle fill="#4fa84f" stroke="none" cx="37" cy="17" r="3"/>
+      <path fill="none" stroke="#344bb9" d="M47 50L57 39M52 56L59 48"/>
+      <circle fill="#ffc243" cx="8" cy="40" r="4.5"/>
+      <circle fill="#ffc243" cx="14" cy="53" r="4.5"/>
+    </g>
+  </g>
+</svg>

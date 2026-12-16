@@ -2,10 +2,8 @@ extends CanvasLayer
 
 @export var actor_path: NodePath
 
-const NAVY := Color("18324b")
-const CREAM := Color("fff3d7")
-const CORAL := Color("ff8066")
-const TEAL := Color("55c6b2")
+const TV := preload("res://scripts/ui/tv_graphics.gd")
+const PickPanel := preload("res://scripts/ui/part_pick_panel.gd")
 const ControlBindings := preload("res://scripts/util/control_bindings.gd")
 var _part_options := [""] + CharacterLoadout.SPECIES
 
@@ -18,6 +16,7 @@ var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 45
 	visible = false
 	_apply_font()
 	if not actor_path.is_empty():
@@ -28,9 +27,12 @@ func _ready() -> void:
 		var option := option_node as OptionButton
 		var slot: String = option.get_meta("slot")
 		option.add_theme_font_size_override("font_size", 20)
+		option.add_theme_constant_override("icon_max_width", 32)
 		option.add_item("无头" if slot == "head" else "木偶")
 		for species in CharacterLoadout.SPECIES:
-			option.add_item(CharacterLoadout.NAMES[species])
+			var icon: Texture2D = TV.PORTRAITS[species] if slot == "head" else PickPanel.pair_icon(species, slot)
+			option.add_icon_item(icon, CharacterLoadout.NAMES[species])
+			option.get_popup().set_item_icon_max_width(option.item_count - 1, 32)
 		option.item_selected.connect(_on_part_selected.bind(slot, option))
 	$Root/Panel/Content/CloseButton.pressed.connect(close_panel)
 	for button: Button in $Root/Panel/Content/Presets.get_children():
@@ -38,43 +40,60 @@ func _ready() -> void:
 	_refresh_options()
 
 func _apply_font() -> void:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
-	font.font_weight = 700
 	var theme := Theme.new()
-	theme.default_font = font
+	theme.default_font = TV.font()
 	theme.default_font_size = 18
-	theme.set_color("font_color", "Label", NAVY)
-	theme.set_color("font_color", "Button", NAVY)
-	theme.set_color("font_color", "OptionButton", NAVY)
+	theme.set_color("font_color", "Label", TV.WHITE)
 	$Root.theme = theme
+	$Root/Panel/Content/Title.add_theme_color_override("font_color", TV.LIME)
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = CREAM
-	panel_style.set_corner_radius_all(18)
+	panel_style.bg_color = TV.INK
+	panel_style.border_width_top = 5
+	panel_style.border_color = TV.BLUE
 	panel_style.set_content_margin_all(18)
 	$Root/Panel.add_theme_stylebox_override("panel", panel_style)
+	var dropdown := panel_style.duplicate() as StyleBoxFlat
+	dropdown.set_border_width_all(2)
+	dropdown.set_content_margin_all(5)
+	theme.set_stylebox("panel", "PopupMenu", dropdown)
+	var selected := StyleBoxFlat.new()
+	selected.bg_color = TV.BLUE
+	theme.set_stylebox("hover", "PopupMenu", selected)
+	theme.set_color("font_color", "PopupMenu", TV.WHITE)
 	var shade := $Root/Shade as ColorRect
-	shade.color = Color(NAVY, 0.56)
+	shade.color = Color(TV.INK, 0.56)
 	for button_node in find_children("*", "Button", true, false):
 		var button := button_node as Button
-		var background := CORAL if button.name == "CatPresetButton" else TEAL if button.name == "EaglePresetButton" else NAVY
+		if button is OptionButton:
+			continue
 		var normal := StyleBoxFlat.new()
-		normal.bg_color = background
-		normal.set_corner_radius_all(10)
+		normal.bg_color = TV.BLUE if button.has_meta("species") else TV.LIME
+		if button.has_meta("species"):
+			button.icon = TV.PORTRAITS[button.get_meta("species")]
+			button.add_theme_constant_override("icon_max_width", 36)
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		normal.set_content_margin_all(8)
 		button.add_theme_stylebox_override("normal", normal)
 		var hover := normal.duplicate() as StyleBoxFlat
-		hover.bg_color = background.lightened(0.12)
+		hover.bg_color = normal.bg_color.lightened(0.12)
 		button.add_theme_stylebox_override("hover", hover)
-		button.add_theme_color_override("font_color", CREAM if background == NAVY else NAVY)
+		button.add_theme_color_override("font_color", TV.WHITE if button.has_meta("species") else TV.INK)
+		button.add_theme_color_override("font_hover_color", button.get_theme_color("font_color"))
 	for option_node in find_children("*", "OptionButton", true, false):
 		var option := option_node as OptionButton
 		var normal := StyleBoxFlat.new()
-		normal.bg_color = Color.WHITE
-		normal.set_corner_radius_all(8)
+		normal.bg_color = TV.WHITE
+		normal.border_width_left = 5
+		normal.border_color = {"head": TV.BLUE, "fore": TV.CORAL, "hind": TV.TEAL}[option.get_meta("slot")]
 		normal.set_content_margin_all(6)
+		normal.content_margin_left = 13
 		option.add_theme_stylebox_override("normal", normal)
-		option.add_theme_color_override("font_color", NAVY)
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = TV.LIME
+		option.add_theme_stylebox_override("hover", hover)
+		option.add_theme_color_override("font_color", TV.INK)
+		option.add_theme_color_override("font_hover_color", TV.INK)
 
 func bind_actor(actor: CharacterActor) -> void:
 	_actor = actor

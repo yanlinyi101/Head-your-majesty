@@ -65,6 +65,7 @@ func _run() -> void:
 	_key(KEY_F6)
 	_key(KEY_2)
 	_check(paused and picks.pending.player == 2 and not picks.panel.visible, "F6 hides the cards and owns inputs while paused.")
+	_check_pair_icons(game.get_node("AssemblyPanel"))
 	_key(KEY_F6)
 	_check(not paused and picks.panel.visible, "Returning to play restores the pending choices.")
 	_key(KEY_F8)
@@ -155,6 +156,19 @@ func _check_all_pair_kinds(picks: Node, actor: CharacterActor) -> void:
 			seen[card.species + ":" + card.limbs] = true
 	for species in CharacterLoadout.SPECIES:
 		_check(seen.has(species + ":fore") and seen.has(species + ":hind"), "Pair pool exposes both %s limb cards" % species)
+
+func _check_pair_icons(panel: Node) -> void:
+	var regions := []
+	for option: OptionButton in panel.find_children("*", "OptionButton", true, false):
+		for i in range(1, option.item_count):
+			var icon := option.get_item_icon(i)
+			_check(icon != null, "Every animal option has an icon.")
+			if option.get_meta("slot") != "head" and icon is AtlasTexture:
+				var bounds := Rect2(Vector2.ZERO, icon.atlas.get_size())
+				_check(bounds.encloses(icon.region) and icon.region.has_area(), "The limb illustration lies inside its atlas.")
+				if icon.region not in regions:
+					regions.append(icon.region)
+	_check(regions.size() == 10, "Each of the five animals has different front and hind limb art.")
 
 func _new_pair_index(cards: Array) -> int:
 	for i in cards.size():
