@@ -8,6 +8,7 @@ var failures: Array[String] = []
 
 func _initialize() -> void:
 	await _check_art_contract()
+	await _check_bowling_streets()
 	await _check_scene_physics_contract()
 	await _check_head_drop_and_team_spawns()
 	if failures.is_empty():
@@ -36,6 +37,19 @@ func _check_art_contract() -> void:
 			if frame == null or frame.visible:
 				failures.append("The shared art should keep the replaced guillotine frame hidden")
 			_check_ribbons(visual)
+			for curtain: Node3D in visual.find_children("CurtainPanel_*", "Node3D", false, false):
+				if curtain.is_visible_in_tree():
+					failures.append("Unsupported curtain or rail still visible: %s" % curtain.name)
+					break
+			for side: String in ["Left", "Right"]:
+				var facade := side + "ParisFacade_"
+				var arch := _bounds(visual.get_node(facade + "DoorArch_1"))
+				var window := _bounds(visual.get_node(facade + "Window_1_2_Shadow"))
+				if window.position.y <= arch.end.y:
+					failures.append(side + " facade windows cut through the arches")
+				var pillar := _bounds(visual.get_node(facade + "Pillar_1"))
+				if pillar.position.y > _bounds(visual.get_node(facade + "BaseCourse")).end.y:
+					failures.append(side + " facade columns float above the plinth")
 		var tripo_roots := 0
 		for node in visual.get_children() if visual != null else []:
 			if String(node.name).begins_with("TRIPO_"):
@@ -54,6 +68,25 @@ func _check_art_contract() -> void:
 				break
 	arena.free()
 	await process_frame
+
+func _bounds(mesh: MeshInstance3D) -> AABB:
+	return mesh.global_transform * mesh.get_aabb()
+
+func _check_bowling_streets() -> void:
+	var bowling := preload("res://scenes/RoyalBowling.tscn").instantiate()
+	root.add_child(bowling)
+	await process_frame
+	var art := bowling.get_node("Arena/RevolutionSquareArt")
+	var paving: Array[AABB] = []
+	for mesh: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
+		var box := _bounds(mesh)
+		if mesh.is_visible_in_tree() and is_equal_approx(box.end.y, 1.4):
+			paving.append(box)
+	for side in [-1, 1]:
+		for point in [Vector3(side * 20, 1.39, 0), Vector3(side * 28, 1.39, 8), Vector3(side * 41, 1.39, 36)]:
+			if not paving.any(func(box: AABB): return box.has_point(point)):
+				failures.append("Missing street beneath bowling backdrop at %s" % point)
+	bowling.free()
 
 func _check_removed_rear_right_crate_stack(art: Node3D, visual: Node) -> void:
 	var barricades := art.get_node_or_null("Barricades") as StaticBody3D

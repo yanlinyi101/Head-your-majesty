@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/revolution-square/revolution-square-v2.glb" id="1_square"]
 [ext_resource type="PackedScene" path="res://scenes/RevolutionSquareBuildings.tscn" id="2_buildings"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://assets/environment/revolution-square/props/guillotine.glb" id="4_guillotine"]
 [ext_resource type="PackedScene" path="res://assets/environment/revolution-square/props/interactive-post.glb" id="5_interactive_post"]
 [ext_resource type="PackedScene" path="res://scenes/RevolutionSquareEaglePlatform.tscn" id="6_eagle_platform"]
+[ext_resource type="Script" path="res://scripts/environment/revolution_square_art.gd" id="7_art"]
 
 [sub_resource type="BoxShape3D" id="FrameFootShape"]
 size = Vector3(0.82, 0.54, 1.98)
@@ -68,6 +69,7 @@ size = Vector3(0.72, 2.02, 0.72)
 size = Vector3(0.86, 0.18, 0.86)
 
 [node name="RevolutionSquareArt" type="Node3D"]
+script = ExtResource("7_art")
 
 [node name="Visual" parent="." instance=ExtResource("1_square")]
 

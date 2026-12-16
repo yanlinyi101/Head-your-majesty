@@ -32,11 +32,7 @@ func _ready() -> void:
 	var visual := square.get_node("Visual")
 	for prop in ["PROP_Cart", "SideWall_L", "SideWall_R", "FrontWingWall_L", "FrontWingWall_R"]:
 		visual.get_node(prop).hide()
-	for curtain: Node3D in visual.find_children("CurtainPanel_*", "Node3D", true, false):
-		curtain.hide()
-	for prop in ["TownhouseLeftRear", "TownhouseRightRear", "TownhouseLeftFront", "TownhouseRightFront", "LeftContinuousStreet", "RightContinuousStreet"]:
-		var building: Node3D = square.get_node("Buildings/" + prop)
-		building.position.x += signf(building.position.x) * 15.0
+	square.widen_bowling_streets()
 	for team in ["coral", "teal"]:
 		for rack_row in RACK_ROWS:
 			for pin_index in rack_row + 1:

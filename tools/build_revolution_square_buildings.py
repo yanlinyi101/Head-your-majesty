@@ -11,6 +11,7 @@ import hashlib, json, os, sys
 from pathlib import Path
 from mathutils import Matrix, Vector
 import bpy
+import bmesh
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = ROOT / "art-library/environment/revolution-square/source/tripo"
@@ -52,6 +53,17 @@ def decimate(obj, target=30000):
         bpy.context.view_layer.objects.active = obj; obj.select_set(True)
         mod = obj.modifiers.new("TRIPO_RUNTIME_DECIMATE_TIGHTEN", "DECIMATE"); mod.decimate_type = "COLLAPSE"; mod.ratio = target / tris([obj]) * 0.995
         bpy.ops.object.modifier_apply(modifier=mod.name); obj.select_set(False)
+    # Remove only disconnected three-vertex scraps left by collapsing small islands.
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    scraps = set()
+    for face in bm.faces:
+        if len(face.verts) == 3 and all(len(v.link_edges) == 2 for v in face.verts):
+            scraps.update(face.verts)
+    if scraps:
+        bmesh.ops.delete(bm, geom=list(scraps), context="VERTS")
+        bm.to_mesh(obj.data)
+    bm.free()
 
 def pack_images():
     records=[]
@@ -67,7 +79,8 @@ def build(slug, spec):
     source = ARCHIVE / slug / f"{slug}-original.glb"
     if not source.is_file(): raise FileNotFoundError(source)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(source))
+    # Weld coincident UV seams before decimation so adjacent faces cannot pull apart.
+    bpy.ops.import_scene.gltf(filepath=str(source), merge_vertices=True)
     objs = meshes()
     if len(objs) != 1: raise RuntimeError(f"{source.name}: expected one mesh, got {len(objs)}")
     obj = objs[0]; raw = bounds(objs); raw_tris = tris(objs)

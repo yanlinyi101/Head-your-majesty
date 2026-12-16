@@ -1,6 +1,7 @@
-[gd_scene load_steps=30 format=3 uid="uid://heads_off_arena"]
+[gd_scene load_steps=31 format=3 uid="uid://heads_off_arena"]
 
 [ext_resource type="PackedScene" path="res://scenes/RevolutionSquareArt.tscn" id="1_square_art"]
+[ext_resource type="Shader" path="res://assets/environment/revolution-square/oak_panels.gdshader" id="2_oak"]
 
 [sub_resource type="BoxShape3D" id="upper_shape"]
 size = Vector3(30, 1.7, 30)
@@ -84,9 +85,8 @@ roughness = 0.95
 albedo_color = Color(0.22, 0.26, 0.29, 1)
 roughness = 0.95
 
-[sub_resource type="StandardMaterial3D" id="short_wall_mat"]
-albedo_color = Color(0.54, 0.39, 0.27, 1)
-roughness = 0.88
+[sub_resource type="ShaderMaterial" id="short_wall_mat"]
+shader = ExtResource("2_oak")
 
 [sub_resource type="StandardMaterial3D" id="contest_mat"]
 albedo_color = Color(0.62, 0.55, 0.32, 1)
