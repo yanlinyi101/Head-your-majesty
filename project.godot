@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Heads Off Party Phase 1"
-config/version="2026.12.16"
+config/version="2026.12.16.1"
 run/main_scene="res://scenes/PlaytestMenu.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 

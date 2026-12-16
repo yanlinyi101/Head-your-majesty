@@ -23,8 +23,9 @@ func widen_bowling_streets() -> void:
 		# Fill the 15 m vacated under the gatehouse and corner block, up to the lane.
 		var paving := street.duplicate() as MeshInstance3D
 		paving.name = side + "LaneApproach"
-		paving.position = Vector3(direction * 22.5, 0.7, 5.5)
-		paving.scale = Vector3(15.0, 1.4, 41.0) / street.mesh.size
+		# Stop at z=25.85, just inside the back of the wooden rail (25.84–26.0).
+		paving.position = Vector3(direction * 22.5, 0.7, 5.425)
+		paving.scale = Vector3(15.0, 1.4, 40.85) / street.mesh.size
 		$Buildings.add_child(paving)
 
 		# Extend the river wall to the new street edge and clear the skyline behind it.

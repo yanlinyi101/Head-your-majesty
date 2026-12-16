@@ -77,6 +77,11 @@ func _check_bowling_streets() -> void:
 	root.add_child(bowling)
 	await process_frame
 	var art := bowling.get_node("Arena/RevolutionSquareArt")
+	var rail := _bounds(bowling.get_node("RoyalBowling/Lane/North/Rail"))
+	for side: String in ["Left", "Right"]:
+		var edge := _bounds(art.get_node("Buildings/" + side + "LaneApproach")).end.z
+		if edge < rail.position.z or edge >= rail.get_center().z:
+			failures.append(side + " street should meet the back half of the rail without covering its face")
 	var paving: Array[AABB] = []
 	for mesh: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
 		var box := _bounds(mesh)
