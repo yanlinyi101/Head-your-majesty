@@ -3,10 +3,12 @@
 .env
 .env.*
 steam_appid.txt
-artifacts/
+artifacts/*
+!artifacts/.gdignore
 backups/
 __pycache__/
 .ruff_cache/
+addons/godotsteam/win64/~*.dll
 
 # Offline art sources and previews. Runtime assets live in assets/.
 art-library/**/*.blend

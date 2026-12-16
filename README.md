@@ -8,6 +8,23 @@
 - 语言: GDScript
 - 当前阶段：本地 2v2 邀请试玩，支持快速抢头和四场巡回
 
+## 2026.12.16 试玩版本与回退
+
+`playtest/2026-12-16` 包含广场和球道场景修补、十种肢体图标和选择框、分级碰撞反馈。联机时请使用同一版本。Git 仓库包含运行所需的素材，离线美术原稿、测试截图和导出的试玩包保存在本机。
+
+要对比更新前的版本，先保存自己的改动，在干净的工作区运行以下命令。切换后用 Godot 4.6.2 重新导入项目即可试玩。
+
+```powershell
+git fetch origin --tags
+git switch --detach playtest/2026-12-16-before
+godot --headless --import
+godot --path .
+```
+
+关闭游戏后用 `git switch -` 返回原分支，再运行一次 `godot --headless --import`。如需从旧版继续开发，在旧版上运行 `git switch -c codex/restore-2026-12-16`，即可保留新版提交。
+
+## 试玩内容
+
 已接入蓝金渐层猫咪、国王头和鹰五部件；公羊、螃蟹、青蛙使用木偶占位件。F6 可分别修改头、前肢对和后肢对，五种动物头都能掉落与拾回；普通能力、Ultra、符文和练习场均进入实际角色流程。支持键鼠加最多三个手柄本地分屏，未加入的席位由 BOT 填充。五种角色的规则与操作见[角色设计与数值表](docs/character-design-2026-12-02.md)。前批验收见[11 月 22 日认可修改验收](docs/approved-feedback-verification-2026-11-22.md)，此前见[Ultra 加速与分侧鹰爪验收](docs/ultra-dive-verification-2026-11-19.md)、[鹰空中动作验收](docs/eagle-air-pose-verification-2026-11-19.md)、[试玩修复验收](docs/playtest-polish-verification-2026-11-17.md)与[团队试玩验收](docs/team-animal-playtest-verification-2026-11-17.md)，后续顺序见[项目计划](docs/project-plan-2026-11-17.md)，资产见[美术索引](art-library/README.md)。
 
 ## 四肢与双手试玩
