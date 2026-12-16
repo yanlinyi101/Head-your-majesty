@@ -12,6 +12,11 @@ var _net: ENetMultiplayerPeer
 var _hosting := false
 var _departed: Array[int] = []
 
+# Loading five copies of the arena may block a worker's ENet poll for several
+# seconds. Keep it alive through the same loading window as OnlineSession.
+func _allow_stream_load(id: int) -> void:
+	_net.get_peer(id).set_timeout(32, 60000, 65000)
+
 func host(loopback_only := false) -> void:
 	_hosting = true
 	_net = ENetMultiplayerPeer.new()
@@ -21,11 +26,13 @@ func host(loopback_only := false) -> void:
 	if _net.create_server(PORT, 8) != OK:
 		failed.emit("建房失败，请确认 UDP 27615 端口未被占用")
 		return
+	if loopback_only:
+		_net.peer_connected.connect(_allow_stream_load)
 	_net.peer_connected.connect(joined.emit)
 	_net.peer_disconnected.connect(func(id): _departed.append(id))
 	opened.emit()
 
-func join_address(address: String) -> void:
+func join_address(address: String, streaming := false) -> void:
 	_hosting = false
 	if not address.is_valid_ip_address():
 		failed.emit("请输入房主的局域网 IP 地址")
@@ -36,6 +43,8 @@ func join_address(address: String) -> void:
 		return
 	_net.peer_connected.connect(func(id):
 		if id == 1:
+			if streaming:
+				_allow_stream_load(id)
 			opened.emit())
 
 func _process(_delta: float) -> void:

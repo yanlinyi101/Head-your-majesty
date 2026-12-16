@@ -13,6 +13,20 @@ from media_stream import Audio, Video, receive, send
 
 PAGES = Path(__file__).parent
 H264 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"]
+KEYS = {"Key" + k for k in "WASDRCEQF"} | {"Space", "Digit1", "Digit2", "Digit3"}
+
+
+def valid_input(data):
+    if not isinstance(data, dict) or data.keys() != {"keys", "buttons", "dx", "dy", "pad", "bits"}:
+        return False
+    keys, pad = data["keys"], data["pad"]
+    return (isinstance(keys, list) and len(keys) <= len(KEYS)
+            and all(isinstance(k, str) and k in KEYS for k in keys)
+            and type(data["buttons"]) is int and 0 <= data["buttons"] <= 31
+            and type(data["bits"]) is int and 0 <= data["bits"] <= 65535
+            and isinstance(pad, list) and len(pad) == 4
+            and all(type(v) in (int, float) and -1 <= v <= 1 for v in pad)
+            and all(type(data[k]) in (int, float) and abs(data[k]) <= 8192 for k in ("dx", "dy")))
 
 
 class Seat:
@@ -90,7 +104,7 @@ class Seat:
             if self.pc is not pc:
                 return
             if pc.connectionState == "connected":
-                send(self.sock, {"stream": True})
+                send(self.sock, {"stream": True, "mark": self.mark})
             elif pc.connectionState in ("failed", "closed"):
                 await self.release(pc)
 
@@ -117,7 +131,7 @@ class Seat:
                     return
                 try:
                     data = json.loads(msg)
-                    if isinstance(data, dict) and data.keys() == {"keys", "buttons", "dx", "dy", "pad", "bits"}:
+                    if valid_input(data):
                         send(self.sock, data)
                         self.inputs += 1
                 except (ValueError, RecursionError):
@@ -201,6 +215,8 @@ class Room:
             if not s:
                 raise web.HTTPBadRequest()
             s.token = secrets.token_urlsafe(32) if data["action"] == "renew" else None
+            if s.token:
+                s.mark = secrets.token_hex(3).upper()
             await s.release(s.pc)
         return web.json_response({
             "remaining": max(0, int(self.expires - time.monotonic())),

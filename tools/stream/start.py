@@ -19,7 +19,7 @@ OUT = ROOT / "artifacts" / "stream-local"
 class Games:
     def __init__(self):
         self.processes = {}
-        self.engine = shutil.which("Godot_v4.6.2-stable_win64_console.exe")
+        self.engine = shutil.which("Godot_v4.6.2-stable_win64.exe")
         if not self.engine:
             raise RuntimeError("请先将 Godot 4.6.2 的 Windows 可执行文件目录加入 PATH。")
 
@@ -27,7 +27,7 @@ class Games:
         cmd = [self.engine, "--path", str(ROOT), "--resolution", "1280x720", "--disable-vsync",
                "--max-fps", "60", "--log-file", str(OUT / (name + ".log")), *flags, "--", *args]
         with (OUT / (name + ".stdout")).open("wb") as log:
-            self.processes[name] = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+            self.processes[name] = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                                     creationflags=subprocess.CREATE_NO_WINDOW)
 
     def ended(self):
@@ -95,7 +95,7 @@ async def run(args, test=None):
         room.stop.set()
         await runner.cleanup()
         games.shutdown()
-        await asyncio.gather(*(seat.close() for seat in room.seats.values()))
+        await asyncio.wait_for(asyncio.gather(*(seat.close() for seat in room.seats.values())), 6)
 
 
 if __name__ == "__main__":

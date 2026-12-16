@@ -103,7 +103,7 @@ func connect_room(as_host: bool, use_steam: bool, address := "") -> void:
 	elif use_steam:
 		steam.join_invite()
 	else:
-		lan.join_address(address.strip_edges())
+		lan.join_address(address.strip_edges(), stream_guest > 0)
 
 func _opened() -> void:
 	if phase != Phase.CONNECTING:

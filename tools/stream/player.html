@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
 <title>陛下，头掉了！ · 封闭试玩</title>
 <style>
   :root { color-scheme: dark; --cream:#fff1d4; --gold:#ffcb76; --ink:#142030; --mint:#8ae1ce }
@@ -134,6 +135,8 @@ async function connect() {
   try {
     for (const kind of ["audio", "video"]) {
       const rx = peer.addTransceiver(kind, {direction:"recvonly"});
+      if ("jitterBufferTarget" in rx.receiver) rx.receiver.jitterBufferTarget = 0;
+      if ("playoutDelayHint" in rx.receiver) rx.receiver.playoutDelayHint = 0;
       const mime = kind === "video" ? "video/h264" : "audio/opus";
       const codecs = RTCRtpReceiver.getCapabilities(kind).codecs.filter(c => c.mimeType.toLowerCase() === mime);
       if (!codecs.length) throw new Error("浏览器不支持 H.264 或 Opus，请使用最新版 Chrome 或 Edge。");

@@ -4,5 +4,157 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>陛下，头掉了！ · 试玩管理</title>
-<main id="room">正在连接房间…</main>
+<style>
+  :root { color-scheme:dark; --cream:#fff1d4; --gold:#ffcb76; --ink:#142030; --mint:#8ae1ce; --coral:#ffa08a }
+  * { box-sizing:border-box }
+  body {
+    margin:0; color:var(--cream); font:15px/1.6 "Microsoft YaHei UI",sans-serif;
+    background:radial-gradient(ellipse at 50% 0, #284754, transparent 80%) fixed,
+               repeating-linear-gradient(-40deg,#142030,#142030 20px,#172536 20px,#172536 40px)
+  }
+  main { max-width:960px; margin:auto; padding:clamp(18px,5vh,64px) 20px }
+  header, .summary, .row, .actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+  header, .summary { justify-content:space-between }
+  h1 { margin:0; font:900 clamp(28px,4vw,48px)/1.3 KaiTi,"STKaiti",serif; text-shadow:0 3px #101a28 }
+  .brand { font:bold 12px/2 Arial,sans-serif; color:var(--gold); letter-spacing:.32em }
+  p { margin:18px 0; color:#c8dbe8 }
+  strong { color:var(--gold) }
+  .summary { margin:24px 0 14px; font-weight:bold; font-variant-numeric:tabular-nums }
+  #count { color:var(--mint) }
+  #seats { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr)) }
+  article { --team:var(--coral); background:#19293b; border:1px solid #40526a; border-top:4px solid var(--team); border-radius:12px; padding:16px 20px; box-shadow:0 5px #0e192780 }
+  article.teal { --team:var(--mint) }
+  h2 { font:900 32px/1.2 Arial,sans-serif; color:var(--team); margin:0 }
+  .mark { color:#b7c9db; margin-right:auto; font-family:Consolas,monospace }
+  .state { color:#b7c9db; font-weight:bold }
+  .live { color:var(--mint) }
+  .metrics { display:block; font:bold 19px/1.5 Consolas,monospace; margin:10px 0 16px }
+  .actions { gap:8px }
+  button { color:inherit; font:inherit; font-size:14px; font-weight:bold; padding:7px 12px; border:0; border-radius:7px; background:#30465b; cursor:pointer }
+  button:hover { filter:brightness(1.2) }
+  button:focus-visible { outline:3px solid var(--mint); outline-offset:3px }
+  button:disabled { opacity:.45; cursor:default }
+  .open { color:var(--ink); background:var(--gold) }
+  .access { margin-left:auto }
+  .danger { color:var(--coral) }
+  #stop { border:1px solid #e58673; background:var(--ink) }
+  #status { color:var(--gold); margin-top:16px }
+</style>
+<main>
+  <header>
+    <div>
+      <div class="brand">HEADS OFF PARTY</div>
+      <h1>陛下，头掉了！</h1>
+    </div>
+    <button id="stop" class="danger" disabled>结束房间</button>
+  </header>
+  <p><strong>本地试玩</strong>　邀请链接仅限本机打开，请勿转发房主管理地址。<br>
+    在浏览器中进入各席位，确认连接和画面正常后，回到房主游戏窗口点击「开始比赛」。</p>
+  <div id="room" hidden>
+    <div class="summary">
+      <span id="mode"></span><span id="count"></span><span id="rate"></span><strong id="time"></strong>
+    </div>
+    <div id="seats"></div>
+  </div>
+  <div id="status" role="status">正在连接房间…</div>
+</main>
+<template id="card">
+  <article>
+    <div class="row"><h2></h2><span class="mark"></span><span class="state"></span></div>
+    <span class="metrics"></span>
+    <div class="actions">
+      <button class="open">打开试玩</button>
+      <button class="copy">复制链接</button>
+      <button class="access"></button>
+    </div>
+  </article>
+</template>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const admin = location.hash.slice(1);
+const statusLine = el("status");
+let timer, version = 0, ended = false;
+
+function showSeat(s) {
+  const id = "p" + s.seat;
+  let card = el(id);
+  if (!card) {
+    card = el("card").content.firstElementChild.cloneNode(true);
+    card.id = id;
+    card.classList.toggle("teal", s.seat % 2 === 0);
+    card.querySelector("h2").textContent = "P" + s.seat;
+    el("seats").append(card);
+  }
+  const active = s.state === "connected";
+  card.querySelector(".mark").textContent = "水印 " + s.mark;
+  const state = card.querySelector(".state");
+  state.textContent = !s.token ? "已撤销" : active ? "已连接" : s.state === "idle" ? "等待玩家" : "连接中…";
+  state.classList.toggle("live", active);
+  card.querySelector(".metrics").textContent = active ?
+    s.fps.toFixed(1) + " FPS  ·  " + s.rate.toFixed(2) + " Mbps" : "— FPS  ·  — Mbps";
+  const open = card.querySelector(".open"), copy = card.querySelector(".copy"), access = card.querySelector(".access");
+  const url = location.origin + "/play#" + s.token;
+  open.disabled = copy.disabled = !s.token;
+  open.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      statusLine.textContent = "已复制 P" + s.seat + " 的本机试玩链接。";
+    } catch {
+      window.prompt("请复制本机试玩链接", url);
+    }
+  };
+  access.classList.toggle("danger", !!s.token);
+  access.textContent = s.token ? "撤销" : "重新签发";
+  access.onclick = () => {
+    if (s.token && !confirm("撤销 P" + s.seat + " 的邀请并断开该席位？旧链接将永久失效。")) return;
+    control(s.token ? "revoke" : "renew", s.seat);
+  };
+}
+
+function finish(message) {
+  ended = true;
+  clearTimeout(timer);
+  el("room").hidden = true;
+  el("stop").disabled = true;
+  statusLine.textContent = message;
+}
+
+async function control(action = "status", seat) {
+  clearTimeout(timer);
+  const current = ++version;
+  try {
+    const result = await fetch("/control", {
+      method:"POST", headers:{"Authorization":"Bearer " + admin, "Content-Type":"application/json"},
+      body:JSON.stringify({action, seat}), signal:AbortSignal.timeout(5000)
+    });
+    if (current !== version) return;
+    if (result.status === 403) return finish("管理凭证无效，请使用启动时生成的房主地址。");
+    if (!result.ok) throw new Error();
+    if (action === "stop") return finish("房间已结束，所有邀请链接已失效。");
+    const {remaining, seats} = await result.json();
+    if (current !== version) return;
+    if (el("room").hidden) statusLine.textContent = "";
+    el("stop").disabled = el("room").hidden = false;
+    el("mode").textContent = seats[0].seat === 1 ? "房主观战" : "房主参战 · P1";
+    el("count").textContent = "浏览器已连接 " + seats.filter(s => s.state === "connected").length + " / " + seats.length;
+    el("rate").textContent = "总发送 " + seats.reduce((n,s) => n + s.rate, 0).toFixed(2) + " Mbps";
+    el("time").textContent = "剩余 " + Math.floor(remaining / 60) + " 分 " + remaining % 60 + " 秒";
+    seats.forEach(showSeat);
+    if (action === "revoke") statusLine.textContent = "已撤销 P" + seat + " 的邀请。";
+    if (action === "renew") statusLine.textContent = "已为 P" + seat + " 签发新链接。";
+  } catch {
+    if (current !== version) return;
+    el("stop").disabled = el("room").hidden = true;
+    statusLine.textContent = "房间已结束或本地服务断开，正在检查连接…";
+  } finally {
+    if (current === version && !ended) timer = setTimeout(control, 1500);
+  }
+}
+el("stop").onclick = () => {
+  if (confirm("结束整个试玩房间？所有玩家将断开，游戏窗口也会关闭。")) control("stop");
+};
+control();
+</script>
 </html>

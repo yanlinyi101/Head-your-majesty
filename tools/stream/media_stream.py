@@ -67,7 +67,8 @@ class Audio(AudioStreamTrack):
     def __init__(self):
         super().__init__()
         self.resampler = av.AudioResampler(format="s16", layout="stereo", rate=48000, frame_size=960)
-        self.frames = asyncio.Queue(5)
+        self.frames = asyncio.Queue(3)
+        self.started = None
         self.samples = 0
 
     def submit(self, data):
@@ -75,15 +76,27 @@ class Audio(AudioStreamTrack):
         frame.sample_rate = 44100
         frame.planes[0].update(data)
         for pcm in self.resampler.resample(frame):
-            pcm.pts = self.samples
-            pcm.time_base = Fraction(1, 48000)
-            self.samples += pcm.samples
             if self.frames.full():
                 self.frames.get_nowait()
             self.frames.put_nowait(pcm)
 
     async def recv(self):
-        return await self.frames.get()
+        # Godot can stall during a scene change. Keep the Opus clock running
+        # so the browser doesn't delay video to match missing audio samples.
+        if self.started is None:
+            self.started = time.monotonic()
+        due = self.started + self.samples / 48000
+        await asyncio.sleep(max(0, due - time.monotonic()))
+        if self.frames.empty():
+            pcm = av.AudioFrame(format="s16", layout="stereo", samples=960)
+            pcm.sample_rate = 48000
+            pcm.planes[0].update(bytes(3840))
+        else:
+            pcm = self.frames.get_nowait()
+        pcm.pts = self.samples
+        pcm.time_base = Fraction(1, 48000)
+        self.samples += pcm.samples
+        return pcm
 
 
 def read_exact(sock, buffer):
