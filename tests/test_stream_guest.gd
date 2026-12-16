@@ -64,6 +64,8 @@ func _run() -> void:
 	session.free()
 	game.queue_free()
 	# Let the audio thread release the match tracks before exiting the engine.
+	await process_frame
+	await process_frame
 	await create_timer(0.15).timeout
 	for failure in failures:
 		push_error(failure)

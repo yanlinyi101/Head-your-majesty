@@ -117,6 +117,9 @@ func _run() -> void:
 			if number == 2 and net.seat == 3:
 				net.leave()
 				await scene_changed
+				# Let the audio mixer release the two match tracks on early exit.
+				await process_frame
+				await create_timer(0.2).timeout
 				_pass()
 				return
 			if net.seat == 1 and number == 1:

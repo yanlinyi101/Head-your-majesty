@@ -86,8 +86,11 @@ func _ready() -> void:
 	resized.connect(_place_sheet)
 	_show_home()
 	if _session != null:
+		if _session.stream_slots > 0:
+			get_window().title += " · 房主"
 		_network_changed()
 		if _session.stream_guest > 0:
+			get_window().title = "P%d · 后台串流窗口" % _session.stream_guest
 			set_process_input(false)
 		if _session.phase == _session.Phase.ROOM or _session.status != "" or _session.steam.has_invite():
 			_show_online()

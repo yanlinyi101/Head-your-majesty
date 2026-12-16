@@ -63,7 +63,8 @@ async def check(room):
         assert (await client.get("/project.godot")).status == 404
         admin = await (await client.post("/control", headers=auth, json={})).json()
         assert len(admin["seats"]) == len(room.seats)
-        browser = await pw.chromium.launch(channel="chrome", args=["--disable-background-timer-throttling"])
+        browser = await pw.chromium.launch(channel="chrome", args=["--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"])
         pages = []
 
         async def join(seat):
@@ -100,13 +101,24 @@ async def check(room):
         await pages[0].keyboard.down("w")
         await asyncio.sleep(1)
         await pages[0].keyboard.up("w")
-        await asyncio.gather(*(p.screenshot(path=OUT / f"P{i}.png") for i, p in zip(room.seats, pages)))
+        for i, p in zip(room.seats, pages):
+            await p.screenshot(path=OUT / f"P{i}.png")
         await asyncio.sleep(4)
         turns = []
         for index in range(len(pages)):
             turns.append(await asyncio.gather(*(p.evaluate(TURN, 490 if i == index else 0)
                                                 for i, p in enumerate(pages))))
         print("turn to visible frame (ms)", turns, flush=True)
+        simultaneous = await asyncio.gather(*(p.evaluate(TURN, -490) for p in pages))
+        print("all turn (ms)", simultaneous, flush=True)
+        panel = await browser.new_page(viewport={"width": 1220, "height": 740})
+        await panel.goto(room.origin + "/host#" + room.admin)
+        await panel.wait_for_selector("#seats .live")
+        await panel.screenshot(path=OUT / "host.png")
+        # Keep every camera moving during the bitrate sample.
+        await asyncio.gather(*(p.evaluate("""() => {
+            window.motion = setInterval(() => { dx += 9; }, 16);
+        }""") for p in pages))
         start = time.monotonic()
         before = await asyncio.gather(*(p.evaluate(STATS) for p in pages))
         samples = []
@@ -117,6 +129,7 @@ async def check(room):
             samples.append(sample)
         after = await asyncio.gather(*(p.evaluate(STATS) for p in pages))
         elapsed = time.monotonic() - start
+        await asyncio.gather(*(p.evaluate("clearInterval(window.motion)") for p in pages))
         report = []
         for i, a, b in zip(room.seats, before, after):
             report.append(dict(seat=i, fps=round((b["frames"]-a["frames"])/elapsed, 1),
@@ -125,16 +138,18 @@ async def check(room):
                                dropped=b["dropped"]-a["dropped"],
                                jitter_ms=round(1000*(b["jitterDelay"]-a["jitterDelay"])/max(1,b["emitted"]-a["emitted"]), 1)))
         print(report, flush=True)
-        (OUT / "measure.json").write_text(json.dumps(dict(seconds=elapsed, stats=report, send=samples, turns=turns), indent=2), "ascii")
+        (OUT / "measure.json").write_text(json.dumps(dict(seconds=elapsed, stats=report, send=samples,
+                                          turns=turns, simultaneous=simultaneous), indent=2), "ascii")
         for b, stats in zip(after, report):
             assert (b["width"], b["height"]) == (1280, 720)
             assert stats["fps"] > 0 and stats["audio"] > 0 and stats["energy"] > 0
         assert all(s.inputs > 10 for s in room.seats.values())
-        old = first.token
+        old, mark = first.token, first.mark
         for action in ("revoke", "renew"):
             response = await client.post("/control", headers=auth, json=dict(action=action, seat=first.number))
             assert response.status == 200
             assert (await client.post("/offer", json={"token": old})).status == 403
+        assert first.mark != mark
         await pages[0].wait_for_selector("#join", state="visible", timeout=10000)
         replacement = await join(first)
         await replacement.click("#leave")
@@ -149,9 +164,14 @@ async def check(room):
         print("PASS WebRTC, audio, input, access, revoke, renew, disconnect, expiry")
 
 
+async def browser_test(room):
+    # Playwright's subprocess needs a Proactor loop, unlike the UDP service.
+    await asyncio.to_thread(asyncio.run, check(room))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--players", type=int, default=4)
     parser.add_argument("--play", action="store_true")
     parser.set_defaults(auto=True, minutes=5, port=8788)
-    asyncio.run(run(parser.parse_args(), check))
+    asyncio.run(run(parser.parse_args(), browser_test), loop_factory=asyncio.SelectorEventLoop)

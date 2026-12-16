@@ -109,6 +109,8 @@ if __name__ == "__main__":
         parser.error("房主参战时最多可再开 3 个浏览器席位")
     options.auto = False
     try:
-        asyncio.run(run(options))
+        # Windows Proactor can miss UDP connection_lost while closing ICE
+        # transports with queued sends. This service only needs socket I/O.
+        asyncio.run(run(options), loop_factory=asyncio.SelectorEventLoop)
     except KeyboardInterrupt:
         pass
