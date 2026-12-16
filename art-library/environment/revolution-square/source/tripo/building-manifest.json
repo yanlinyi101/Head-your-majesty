@@ -1,0 +1,118 @@
+[
+  {
+    "source": "castle gatehouse 3d model.glb",
+    "bytes": 146160864,
+    "sha256": "980165d93e24bd501e82f9953098c36bd8ca6aa9e5f24c13cd267a2ed1a88f07",
+    "triangles": 4814916,
+    "vertices": 2460045,
+    "dimensions": [
+      0.8644537329673767,
+      1.0,
+      0.7405425906181335
+    ],
+    "texture_sizes": [
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ]
+    ],
+    "slug": "stone-bastion-gatehouse",
+    "front_axis": "glTF +Z",
+    "archive_path": "art-library/environment/revolution-square/source/tripo/stone-bastion-gatehouse/stone-bastion-gatehouse-original.glb"
+  },
+  {
+    "source": "f568e721-e43c-4a0c-aae4-fa61bfd4fc62.glb",
+    "bytes": 147692620,
+    "sha256": "e4c3d5480208d434b43201709042c45a264eb74d2bb67cc23b1e4b6769b15151",
+    "triangles": 4748852,
+    "vertices": 2441406,
+    "dimensions": [
+      0.9999998807907104,
+      0.7822407484054565,
+      0.784542977809906
+    ],
+    "texture_sizes": [
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ]
+    ],
+    "slug": "paris-corner-block",
+    "front_axis": "glTF +Z",
+    "archive_path": "art-library/environment/revolution-square/source/tripo/paris-corner-block/paris-corner-block-original.glb"
+  },
+  {
+    "source": "1b8da86f-44cf-47ed-8528-93eea59a80ac.glb",
+    "bytes": 146877064,
+    "sha256": "e7606d25e371e065b6690204f97c9e0d124793d13c3977e5e61938a8a76a999b",
+    "triangles": 4901230,
+    "vertices": 2503050,
+    "dimensions": [
+      0.6270105242729187,
+      1.0,
+      0.43630027770996094
+    ],
+    "texture_sizes": [
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ]
+    ],
+    "slug": "paris-tall-townhouse",
+    "front_axis": "glTF +Z",
+    "archive_path": "art-library/environment/revolution-square/source/tripo/paris-tall-townhouse/paris-tall-townhouse-original.glb"
+  },
+  {
+    "source": "59356cd0-1dcf-421e-a981-cb9165a0c788.glb",
+    "bytes": 152895048,
+    "sha256": "ddbfe8e691eb73e9ed3f5c4dae493625e1dc81569196f24e8cf60366b4bd6111",
+    "triangles": 4975600,
+    "vertices": 2569978,
+    "dimensions": [
+      1.0,
+      0.9200435280799866,
+      0.5437101721763611
+    ],
+    "texture_sizes": [
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ]
+    ],
+    "slug": "revolution-palace-main",
+    "front_axis": "glTF +Z",
+    "archive_path": "art-library/environment/revolution-square/source/tripo/revolution-palace-main/revolution-palace-main-original.glb"
+  }
+]

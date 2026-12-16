@@ -1,0 +1,28 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/revolution-square/paris-rooftops.glb" id="1_rooftops"]
+[ext_resource type="PackedScene" path="res://scenes/ParisQuays.tscn" id="2_quays"]
+[ext_resource type="Shader" path="res://assets/environment/revolution-square/paris_hills.gdshader" id="3_land"]
+[ext_resource type="PackedScene" path="res://scenes/ParisGroves.tscn" id="4_groves"]
+
+[sub_resource type="ShaderMaterial" id="HillMaterial"]
+shader = ExtResource("3_land")
+
+[sub_resource type="PlaneMesh" id="HillTerrain"]
+material = SubResource("HillMaterial")
+size = Vector2(1940, 1940)
+subdivide_width = 128
+subdivide_depth = 128
+
+[node name="ParisVista" type="Node3D"]
+
+[node name="Quays" parent="." instance=ExtResource("2_quays")]
+
+[node name="Districts" parent="." instance=ExtResource("1_rooftops")]
+
+[node name="Groves" parent="." instance=ExtResource("4_groves")]
+
+[node name="Hills" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+custom_aabb = AABB(-970, -12, -970, 1940, 190, 1940)
+mesh = SubResource("HillTerrain")

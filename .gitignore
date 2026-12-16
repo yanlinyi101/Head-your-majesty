@@ -1,0 +1,15 @@
+# Godot editor cache
+.godot/
+.env
+.env.*
+steam_appid.txt
+artifacts/
+backups/
+__pycache__/
+.ruff_cache/
+
+# Offline art sources and previews. Runtime assets live in assets/.
+art-library/**/*.blend
+art-library/**/*.glb
+art-library/**/*.zip
+art-library/**/*.png

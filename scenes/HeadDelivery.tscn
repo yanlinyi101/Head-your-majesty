@@ -1,0 +1,176 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/TeamMain.tscn" id="1_team"]
+[ext_resource type="Script" path="res://scripts/game/head_delivery.gd" id="2_delivery"]
+
+[sub_resource type="CylinderMesh" id="PedestalMesh"]
+top_radius = 0.82
+bottom_radius = 0.95
+height = 0.5
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="TorsoMesh"]
+top_radius = 0.48
+bottom_radius = 0.66
+height = 1.2
+radial_segments = 20
+
+[sub_resource type="SphereMesh" id="ShoulderMesh"]
+radius = 0.58
+height = 0.55
+radial_segments = 20
+rings = 10
+
+[sub_resource type="CylinderMesh" id="NeckMesh"]
+top_radius = 0.3
+bottom_radius = 0.38
+height = 0.34
+radial_segments = 20
+
+[sub_resource type="CylinderMesh" id="MedalMesh"]
+top_radius = 0.12
+bottom_radius = 0.12
+height = 0.045
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="SashMesh"]
+size = Vector3(0.09, 0.95, 0.055)
+
+[sub_resource type="BoxMesh" id="CollarMesh"]
+size = Vector3(0.72, 0.12, 0.52)
+
+[sub_resource type="BoxShape3D" id="StatueShape"]
+size = Vector3(1.55, 2.15, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="StoneMaterial"]
+albedo_color = Color(0.78, 0.8, 0.76, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="BronzeMaterial"]
+albedo_color = Color(0.34, 0.22, 0.09, 1)
+metallic = 0.58
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="GoldMaterial"]
+albedo_color = Color(0.88, 0.56, 0.12, 1)
+metallic = 0.75
+roughness = 0.22
+
+[sub_resource type="TorusMesh" id="CounterRing"]
+inner_radius = 1.83
+outer_radius = 1.94
+rings = 48
+ring_segments = 6
+material = SubResource("GoldMaterial")
+
+[node name="HeadDeliveryMatch" instance=ExtResource("1_team")]
+
+[node name="MatchController" parent="."]
+match_mode = "delivery"
+
+[node name="Player" parent="." index="2"]
+position = Vector3(-6, 1.4, 30)
+rotation = Vector3(0, -1.75, 0)
+
+[node name="Bot" parent="." index="3"]
+position = Vector3(6, 1.4, 30)
+rotation = Vector3(0, 1.75, 0)
+
+[node name="ally_1" parent="."]
+position = Vector3(-8, 1.4, 30)
+rotation = Vector3(0, -1.72, 0)
+
+[node name="bot_2" parent="."]
+position = Vector3(8, 1.4, 30)
+rotation = Vector3(0, 1.72, 0)
+
+[node name="KingHead" parent="."]
+visible = false
+process_mode = 4
+collision_layer = 0
+collision_mask = 0
+drop_origin = Vector3(0, -1000, 0)
+
+[node name="RuneSpawner" parent="."]
+process_mode = 4
+spawn_positions = Array[Vector3]([])
+
+[node name="AnimalHeadSpawner" parent="."]
+random_drops = false
+
+[node name="RoundObjective" type="Node3D" parent="."]
+position = Vector3(0, 0.25, 31)
+script = ExtResource("2_delivery")
+
+[node name="Statue" type="StaticBody3D" parent="RoundObjective"]
+
+[node name="DeliveryMark" type="MeshInstance3D" parent="RoundObjective"]
+position = Vector3(0, 0.045, 0)
+scale = Vector3(1, 0.32, 1)
+cast_shadow = 0
+mesh = SubResource("CounterRing")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 1.08, 0)
+shape = SubResource("StatueShape")
+
+[node name="Pedestal" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 0.25, 0)
+mesh = SubResource("PedestalMesh")
+material_override = SubResource("BronzeMaterial")
+
+[node name="Torso" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 0.98, 0)
+mesh = SubResource("TorsoMesh")
+material_override = SubResource("StoneMaterial")
+
+[node name="Shoulders" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 1.56, 0)
+scale = Vector3(1.25, 0.72, 0.86)
+mesh = SubResource("ShoulderMesh")
+material_override = SubResource("StoneMaterial")
+
+[node name="Collar" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 1.64, 0)
+mesh = SubResource("CollarMesh")
+material_override = SubResource("BronzeMaterial")
+
+[node name="Neck" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 1.82, 0)
+mesh = SubResource("NeckMesh")
+material_override = SubResource("StoneMaterial")
+
+[node name="Sash" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(-0.23, 1.05, -0.53)
+rotation = Vector3(0, 0, -0.42)
+mesh = SubResource("SashMesh")
+material_override = SubResource("GoldMaterial")
+
+[node name="Medal" type="MeshInstance3D" parent="RoundObjective/Statue"]
+position = Vector3(0, 1.27, -0.61)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("MedalMesh")
+material_override = SubResource("GoldMaterial")
+
+[node name="InstalledHead" type="MeshInstance3D" parent="RoundObjective"]
+position = Vector3(0, 1.8, 0)
+visible = false
+
+[node name="Request" type="Label3D" parent="RoundObjective"]
+position = Vector3(0, 4.05, 0)
+pixel_size = 0.011
+modulate = Color(1, 0.9, 0.6, 1)
+font_size = 36
+outline_size = 10
+outline_modulate = Color(0.05, 0.1, 0.16, 1)
+text = "点名：猫头"
+billboard = 1
+
+[node name="Status" type="Label3D" parent="RoundObjective"]
+position = Vector3(0, 3.45, 0)
+pixel_size = 0.011
+font_size = 24
+outline_size = 8
+outline_modulate = Color(0.05, 0.1, 0.16, 1)
+text = "交付 0"
+billboard = 1

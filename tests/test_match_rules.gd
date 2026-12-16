@@ -18,6 +18,7 @@ func _test_score_ticks_for_current_carrier(failures: Array[String]) -> void:
 	ctrl.advance_match_time(2.2)
 	if ctrl.scores["player"] != 2:
 		failures.append("Expected player score to tick twice after 2.2 seconds.")
+	ctrl.free()
 
 func _test_tie_result_has_no_tiebreaker(failures: Array[String]) -> void:
 	var ctrl := MatchController.new()
@@ -28,6 +29,7 @@ func _test_tie_result_has_no_tiebreaker(failures: Array[String]) -> void:
 	var result := ctrl.finish_match()
 	if not result.get("is_tie", false):
 		failures.append("Expected tied scores to produce a tie result.")
+	ctrl.free()
 
 func _test_reversal_event_is_logged(failures: Array[String]) -> void:
 	var log := EventLog.new()
@@ -40,3 +42,5 @@ func _test_reversal_event_is_logged(failures: Array[String]) -> void:
 	ctrl.set_carrier("bot_1")
 	if log.count("reversal") != 1:
 		failures.append("Expected worn-loose-different-carrier sequence to log one reversal.")
+	ctrl.free()
+	log.free()

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>陛下，头掉了！ · 封闭试玩</title>
+<style>
+  :root { color-scheme: dark; --cream:#fff1d4; --gold:#ffcb76; --ink:#142030; --mint:#8ae1ce }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--ink); color:var(--cream); font:15px/1.6 "Microsoft YaHei UI",sans-serif }
+  [hidden] { display:none !important }
+  button { color:inherit; font:inherit; font-weight:bold; padding:7px 15px; border:0; border-radius:8px; background:#263b4d; cursor:pointer }
+  button:hover { filter:brightness(1.2) }
+  button:focus-visible { outline:3px solid var(--mint); outline-offset:3px }
+  button:disabled { cursor:default; opacity:.75 }
+  #gate {
+    display:grid; justify-items:center; align-content:center; text-align:center;
+    min-height:100dvh; padding:32px 18px;
+    background:radial-gradient(ellipse at 50% 30%, #284754, transparent 70%),
+               repeating-linear-gradient(-40deg,#142030,#142030 20px,#172536 20px,#172536 40px)
+  }
+  .crown { width:clamp(100px,18vh,170px); transform:rotate(-8deg); filter:drop-shadow(0 6px #102032) }
+  h1 { font:900 clamp(34px,6vw,80px)/1.15 KaiTi,"STKaiti",serif; margin:6px 0; text-shadow:0 5px #101a28 }
+  .brand { font:bold 13px/2 Arial,sans-serif; color:var(--gold); letter-spacing:.36em }
+  #status { margin:26px 0 14px; color:var(--mint) }
+  #join { background:var(--gold); color:var(--ink); font-size:20px; padding:12px 52px; box-shadow:0 5px #bc7240 }
+  #join:active { transform:translateY(3px); box-shadow:0 2px #bc7240 }
+  .guide { margin:32px auto 16px; display:grid; grid-template-columns:repeat(3,1fr); gap:10px 32px; text-align:left; font-size:14px }
+  b { color:var(--gold); display:block }
+  small { color:#a5baca; font-size:13px }
+  #stage { height:100dvh; display:flex; flex-direction:column; background:#070c13 }
+  video { width:100%; flex:1; min-height:0; object-fit:contain; cursor:crosshair }
+  footer { display:flex; align-items:center; gap:12px; padding:10px 14px; flex-wrap:wrap; color:#cee2f1; background:var(--ink); font-size:14px }
+  #seat { color:var(--mint); font-weight:900; font-size:19px }
+  #metrics { font-variant-numeric:tabular-nums; margin-right:auto }
+  #hint { color:var(--gold) }
+  #leave { color:#ffb39c }
+  :fullscreen.locked footer { display:none }
+  @media(max-width:720px) {
+    .guide { grid-template-columns:1fr 1fr; gap:8px 20px; font-size:13px }
+    footer { font-size:12px; gap:6px }
+  }
+</style>
+<main id="gate">
+  <svg class="crown" viewBox="0 0 180 110" aria-hidden="true">
+    <path fill="#d47340" d="M30 90 14 24 63 51 90 10 117 51 166 24 150 90Z"/>
+    <path fill="#ffcb76" d="M30 83 14 23 59 60 90 10 121 60 166 23 150 83Z"/>
+    <path fill="#fff1d4" d="M14 23 34 83 44 83ZM90 10 73 83 59 83Z"/>
+    <path fill="#ff917b" stroke="#142030" stroke-width="4" d="M90 47 102 62 90 77 78 62Z"/>
+    <g fill="#ffcb76">
+      <circle cx="14" cy="23" r="8"/><circle cx="90" cy="10" r="9"/><circle cx="166" cy="23" r="8"/>
+      <rect x="29" y="89" width="122" height="13" rx="6"/>
+    </g>
+  </svg>
+  <h1>陛下，头掉了！</h1>
+  <div class="brand">HEADS OFF PARTY</div>
+  <div id="status" role="status">封闭试玩　·　请使用电脑上的 Chrome 或 Edge</div>
+  <button id="join">进入试玩</button>
+  <div class="guide">
+    <div><b>移动与视角</b>WASD ＋ 鼠标 / 双摇杆</div>
+    <div><b>左右手抓取</b>鼠标左右键 / LT、RT</div>
+    <div><b>选择肢体</b>数字 1、2、3 / ← ↑ →</div>
+    <div><b>跳跃与飞扑</b>空格、C / A、B</div>
+    <div><b>抬手与技能</b>R、E、F / LB、X、RB</div>
+    <div><b>Ultra</b>Q / Y</div>
+  </div>
+  <small>仅限受邀玩家本人使用，请勿转发链接、截图或录屏。</small>
+</main>
+<section id="stage" hidden>
+  <video id="screen" autoplay playsinline disablepictureinpicture tabindex="0" aria-label="游戏画面，点击锁定鼠标"></video>
+  <footer>
+    <span id="seat"></span>
+    <span id="metrics"></span>
+    <span id="hint">点击画面锁定鼠标，Esc 释放</span>
+    <button id="sound">静音</button>
+    <button id="full">全屏</button>
+    <button id="leave">离开</button>
+  </footer>
+</section>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const gate = el("gate"), stage = el("stage"), video = el("screen"), join = el("join");
+const token = location.hash.slice(1);
+let pc, channel, watchdog, sampler, reporter;
+
+function finish(message) {
+  clearTimeout(watchdog);
+  clearInterval(sampler);
+  clearInterval(reporter);
+  resetInput();
+  const old = pc;
+  pc = null;
+  channel?.close();
+  channel = null;
+  old?.close();
+  video.srcObject = null;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  stage.hidden = true;
+  gate.hidden = false;
+  el("status").textContent = message;
+  join.disabled = false;
+  join.textContent = "重新连接";
+}
+
+async function connect() {
+  join.disabled = true;
+  el("status").textContent = "正在连接房主…";
+  watchdog = setTimeout(() => finish("连接超时，请确认房间仍在开放。"), 25000);
+  const peer = pc = new RTCPeerConnection({ iceServers: [] });
+  const stream = new MediaStream();
+  peer.ontrack = e => stream.addTrack(e.track);
+  const input = channel = peer.createDataChannel("input", {ordered:true});
+  input.onclose = () => {
+    if (pc === peer) finish("房间已关闭或连接中断。");
+  };
+  peer.onconnectionstatechange = () => {
+    if (pc === peer && ["failed","disconnected","closed"].includes(peer.connectionState))
+      finish("连接已中断，请检查网络或联系房主。");
+  };
+  input.onopen = () => {
+    if (pc !== peer) return;
+    clearTimeout(watchdog);
+    gate.hidden = true;
+    stage.hidden = false;
+    el("metrics").textContent = "接收画面中…";
+    video.srcObject = stream;
+    play();
+    video.focus();
+    sampler = setInterval(sendInput, 1000/60);
+    reporter = setInterval(reportStats(peer), 1000);
+  };
+  try {
+    for (const kind of ["audio", "video"]) {
+      const rx = peer.addTransceiver(kind, {direction:"recvonly"});
+      const mime = kind === "video" ? "video/h264" : "audio/opus";
+      const codecs = RTCRtpReceiver.getCapabilities(kind).codecs.filter(c => c.mimeType.toLowerCase() === mime);
+      if (!codecs.length) throw new Error("浏览器不支持 H.264 或 Opus，请使用最新版 Chrome 或 Edge。");
+      rx.setCodecPreferences(codecs);
+    }
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== "complete") {
+      await new Promise(resolve => {
+        peer.onicegatheringstatechange = () => { if (peer.iceGatheringState === "complete") resolve(); };
+      });
+    }
+    if (pc !== peer) return;
+    const {sdp, type} = peer.localDescription;
+    const response = await fetch("/offer", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({token, sdp, type}), signal:AbortSignal.timeout(15000)
+    });
+    const answer = await response.json();
+    if (pc !== peer) return;
+    if (!response.ok || answer.error) return finish(answer.error || "邀请不可用，请联系房主。");
+    el("seat").textContent = "P" + answer.seat;
+    await peer.setRemoteDescription(answer);
+  } catch (err) {
+    if (pc === peer) finish(err.message.startsWith("浏览器") ? err.message : "暂时无法连接，请检查网络或联系房主。");
+  }
+}
+
+function reportStats(peer) {
+  let previous;
+  return async () => {
+    const stats = await peer.getStats();
+    if (pc !== peer) return;
+    let received, rtt;
+    for (const s of stats.values()) {
+      if (s.type === "inbound-rtp" && s.kind === "video") received = s;
+      if (s.type === "transport") rtt = stats.get(s.selectedCandidatePairId)?.currentRoundTripTime;
+    }
+    if (!received) return;
+    const info = [received.frameHeight && received.frameHeight + "p", (received.framesPerSecond || 0) + " FPS"];
+    if (previous && received.timestamp > previous.timestamp) {
+      const mbps = .008 * (received.bytesReceived - previous.bytesReceived) / (received.timestamp - previous.timestamp);
+      info.push(mbps.toFixed(1) + " Mbps");
+    }
+    if (rtt != null) info.push("RTT " + Math.round(rtt * 1000) + " ms");
+    previous = received;
+    el("metrics").textContent = info.filter(Boolean).join(" · ");
+  };
+}
+
+const keys = new Set();
+let buttons = 0, dx = 0, dy = 0;
+function resetInput() {
+  keys.clear();
+  buttons = dx = dy = 0;
+  sendInput(true);
+}
+function sendInput(reset = false) {
+  if (channel?.readyState !== "open" || (!reset && (!document.hasFocus() || document.hidden || channel.bufferedAmount > 4096))) return;
+  const gamepad = !reset && Array.from(navigator.getGamepads?.() || []).find(p => p?.mapping === "standard");
+  const pad = gamepad ? gamepad.axes.slice(0,4) : [0,0,0,0];
+  let bits = 0;
+  if (gamepad) gamepad.buttons.slice(0,16).forEach((button, i) => { if (button.pressed) bits |= 1 << i; });
+  channel.send(JSON.stringify({keys:[...keys], buttons, dx, dy, pad, bits}));
+  dx = dy = 0;
+}
+function onKey(e) {
+  if (stage.hidden || !/^(Key[WASDRCEQF]|Digit[123]|Space)$/.test(e.code)) return;
+  if (e.type === "keydown" && (e.ctrlKey || e.altKey || e.metaKey)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (e.type === "keydown") keys.add(e.code);
+  else keys.delete(e.code);
+  sendInput();
+}
+window.addEventListener("keydown", onKey);
+window.addEventListener("keyup", onKey);
+window.addEventListener("blur", resetInput);
+document.onvisibilitychange = () => { if (document.hidden) resetInput(); };
+video.oncontextmenu = e => e.preventDefault();
+video.onclick = () => {
+  if (!document.pointerLockElement) video.requestPointerLock()?.catch(() => {});
+};
+document.onpointerlockerror = () => { el("hint").textContent = "请允许锁定鼠标，稍后再次点击画面"; };
+document.onpointerlockchange = () => {
+  const locked = document.pointerLockElement === video;
+  document.documentElement.classList.toggle("locked", locked);
+  el("hint").textContent = locked ? "按 Esc 释放鼠标" : "点击画面锁定鼠标，Esc 释放";
+  if (!locked) resetInput();
+};
+document.onmousemove = e => {
+  if (document.pointerLockElement !== video) return;
+  dx += e.movementX;
+  dy += e.movementY;
+};
+document.onmousedown = document.onmouseup = e => {
+  if (document.pointerLockElement !== video) return;
+  buttons = e.buttons & 3;
+  sendInput();
+};
+async function play() {
+  try { await video.play(); }
+  catch { video.muted = true; await video.play().catch(() => {}); }
+  el("sound").textContent = video.muted ? "开启声音" : "静音";
+}
+el("sound").onclick = () => { video.muted = !video.muted; play(); };
+el("full").onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+};
+document.onfullscreenchange = () => { el("full").textContent = document.fullscreenElement ? "退出全屏" : "全屏"; };
+el("leave").onclick = () => finish("已离开试玩房间。");
+window.onpagehide = () => finish("已离开试玩房间。");
+join.onclick = connect;
+if (!token || !window.RTCPeerConnection) {
+  join.disabled = true;
+  el("status").textContent = token ? "请使用最新版 Chrome 或 Edge。" : "缺少邀请凭证，请打开房主提供的完整链接。";
+}
+</script>
+</html>

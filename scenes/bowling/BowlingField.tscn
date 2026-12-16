@@ -1,0 +1,92 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/game/royal_bowling.gd" id="1_bowling"]
+[ext_resource type="Shader" path="res://shaders/bowling_parquet.gdshader" id="2_parquet"]
+
+[sub_resource type="ShaderMaterial" id="Parquet"]
+shader = ExtResource("2_parquet")
+
+[sub_resource type="BoxShape3D" id="LaneShape"]
+size = Vector3(56, 0.10, 16)
+
+[sub_resource type="BoxMesh" id="LaneMesh"]
+material = SubResource("Parquet")
+size = Vector3(56, 0.10, 16)
+
+[sub_resource type="StandardMaterial3D" id="RailFinish"]
+albedo_color = Color(0.43, 0.23, 0.14, 1)
+roughness = 0.78
+
+[sub_resource type="StandardMaterial3D" id="SupportFinish"]
+albedo_color = Color(0.24, 0.27, 0.30, 1)
+roughness = 0.92
+
+[sub_resource type="BoxShape3D" id="SupportShape"]
+size = Vector3(56, 0.36, 16)
+
+[sub_resource type="BoxMesh" id="SupportMesh"]
+material = SubResource("SupportFinish")
+size = Vector3(56, 0.36, 16)
+
+[sub_resource type="BoxMesh" id="SideRail"]
+material = SubResource("RailFinish")
+size = Vector3(56.4, 0.22, 0.16)
+
+[sub_resource type="BoxShape3D" id="SideShape"]
+size = Vector3(56.4, 0.22, 0.16)
+
+[sub_resource type="BoxMesh" id="EndRail"]
+material = SubResource("RailFinish")
+size = Vector3(0.18, 0.45, 16)
+
+[sub_resource type="BoxShape3D" id="EndShape"]
+size = Vector3(0.18, 0.45, 16)
+
+[node name="BowlingField" type="Node3D"]
+script = ExtResource("1_bowling")
+
+[node name="Lane" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.27, 34)
+
+[node name="Understructure" type="StaticBody3D" parent="Lane"]
+position = Vector3(0, -0.24, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Lane/Understructure"]
+shape = SubResource("SupportShape")
+
+[node name="Stone" type="MeshInstance3D" parent="Lane/Understructure"]
+mesh = SubResource("SupportMesh")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Lane"]
+shape = SubResource("LaneShape")
+
+[node name="Timber" type="MeshInstance3D" parent="Lane"]
+mesh = SubResource("LaneMesh")
+
+[node name="South" type="CollisionShape3D" parent="Lane"]
+position = Vector3(0, 0.16, 8.08)
+shape = SubResource("SideShape")
+
+[node name="Rail" type="MeshInstance3D" parent="Lane/South"]
+mesh = SubResource("SideRail")
+
+[node name="North" type="CollisionShape3D" parent="Lane"]
+position = Vector3(0, 0.16, -8.08)
+shape = SubResource("SideShape")
+
+[node name="Rail" type="MeshInstance3D" parent="Lane/North"]
+mesh = SubResource("SideRail")
+
+[node name="West" type="CollisionShape3D" parent="Lane"]
+position = Vector3(-28.09, 0.275, 0)
+shape = SubResource("EndShape")
+
+[node name="Rail" type="MeshInstance3D" parent="Lane/West"]
+mesh = SubResource("EndRail")
+
+[node name="East" type="CollisionShape3D" parent="Lane"]
+position = Vector3(28.09, 0.275, 0)
+shape = SubResource("EndShape")
+
+[node name="Rail" type="MeshInstance3D" parent="Lane/East"]
+mesh = SubResource("EndRail")

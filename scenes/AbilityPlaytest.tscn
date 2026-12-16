@@ -1,0 +1,54 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/AbilityTestArena.tscn" id="1_arena"]
+[ext_resource type="PackedScene" path="res://scenes/Character.tscn" id="2_character"]
+[ext_resource type="PackedScene" path="res://scenes/KingHead.tscn" id="3_head"]
+[ext_resource type="Script" path="res://scripts/game/match_controller.gd" id="4_match"]
+[ext_resource type="Script" path="res://scripts/characters/player_controller.gd" id="5_controller"]
+[ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="6_hud"]
+[ext_resource type="PackedScene" path="res://scenes/AssemblyPanel.tscn" id="7_assembly"]
+[ext_resource type="Script" path="res://scripts/game/ability_playtest.gd" id="8_practice"]
+[ext_resource type="Script" path="res://scripts/game/rune_spawner.gd" id="9_rune_spawner"]
+
+[node name="AbilityPlaytest" type="Node3D"]
+script = ExtResource("8_practice")
+practice_mode = true
+
+[node name="AbilityTestArena" parent="." instance=ExtResource("1_arena")]
+
+[node name="MatchController" type="Node" parent="."]
+script = ExtResource("4_match")
+
+[node name="Player" parent="." instance=ExtResource("2_character")]
+participant_id = "player"
+position = Vector3(0, 1.5, 4)
+
+[node name="KingHead" parent="." instance=ExtResource("3_head")]
+drop_origin = Vector3(0, 4.5, 0)
+
+[node name="CameraPivot" type="Node3D" parent="Player"]
+position = Vector3(0, 1.2, 0)
+
+[node name="CameraSpringArm" type="SpringArm3D" parent="Player/CameraPivot"]
+position = Vector3(0, 1.7, 0)
+spring_length = 5.5
+margin = 0.15
+collision_mask = 1
+
+[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/CameraSpringArm"]
+rotation = Vector3(-0.12, 0, 0)
+current = true
+
+[node name="PlayerController" type="Node" parent="."]
+script = ExtResource("5_controller")
+actor_path = NodePath("../Player")
+camera_pivot_path = NodePath("../Player/CameraPivot")
+
+[node name="HUD" parent="." instance=ExtResource("6_hud")]
+
+[node name="AssemblyPanel" parent="." instance=ExtResource("7_assembly")]
+actor_path = NodePath("../Player")
+
+[node name="RuneSpawner" type="Node3D" parent="."]
+script = ExtResource("9_rune_spawner")
+spawn_positions = Array[Vector3]([Vector3(-5, 0.65, 2), Vector3(0, 0.65, -1), Vector3(12, 0.65, 8)])

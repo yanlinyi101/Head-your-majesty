@@ -1,0 +1,118 @@
+[gd_scene load_steps=12 format=3]
+
+[sub_resource type="StandardMaterial3D" id="MatWood"]
+albedo_color = Color(0.16, 0.075, 0.035, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="MatWoodTrim"]
+albedo_color = Color(0.31, 0.13, 0.055, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="MatBrass"]
+albedo_color = Color(0.72, 0.42, 0.12, 1)
+metallic = 0.72
+roughness = 0.28
+
+[sub_resource type="StandardMaterial3D" id="MatGlass"]
+albedo_color = Color(0.06, 0.12, 0.13, 1)
+metallic = 0.25
+roughness = 0.16
+
+[sub_resource type="BoxMesh" id="MeshBody"]
+size = Vector3(0.68, 0.52, 0.52)
+material = SubResource("MatWood")
+
+[sub_resource type="BoxMesh" id="MeshTop"]
+size = Vector3(0.74, 0.08, 0.58)
+material = SubResource("MatWoodTrim")
+
+[sub_resource type="CylinderMesh" id="MeshLeg"]
+top_radius = 0.045
+bottom_radius = 0.065
+height = 0.9
+radial_segments = 10
+material = SubResource("MatWood")
+
+[sub_resource type="CylinderMesh" id="MeshLens"]
+top_radius = 0.19
+bottom_radius = 0.19
+height = 0.28
+radial_segments = 24
+material = SubResource("MatBrass")
+
+[sub_resource type="TorusMesh" id="MeshRing"]
+inner_radius = 0.15
+outer_radius = 0.19
+rings = 12
+ring_segments = 24
+material = SubResource("MatBrass")
+
+[sub_resource type="CylinderMesh" id="MeshGlass"]
+top_radius = 0.145
+bottom_radius = 0.145
+height = 0.035
+radial_segments = 24
+material = SubResource("MatGlass")
+
+[sub_resource type="CylinderMesh" id="MeshCrank"]
+top_radius = 0.035
+bottom_radius = 0.035
+height = 0.34
+radial_segments = 12
+material = SubResource("MatBrass")
+
+[node name="RoyalCamera" type="Node3D"]
+
+[node name="TripodHub" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.90, 0)
+mesh = SubResource("MeshLens")
+scale = Vector3(0.76, 0.72, 0.76)
+
+[node name="LegLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.22, 0.43, -0.08)
+rotation = Vector3(0.14, 0, -0.28)
+mesh = SubResource("MeshLeg")
+
+[node name="LegRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.22, 0.43, -0.08)
+rotation = Vector3(0.14, 0, 0.28)
+mesh = SubResource("MeshLeg")
+
+[node name="LegBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.43, 0.22)
+rotation = Vector3(-0.38, 0, 0)
+mesh = SubResource("MeshLeg")
+
+[node name="DarkBox" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.22, 0.05)
+mesh = SubResource("MeshBody")
+
+[node name="BoxTopTrim" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.51, 0.05)
+mesh = SubResource("MeshTop")
+
+[node name="LensBarrel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.25, -0.36)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("MeshLens")
+
+[node name="LensRing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.25, -0.51)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("MeshRing")
+
+[node name="LensGlass" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.25, -0.54)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("MeshGlass")
+
+[node name="CrankArm" type="MeshInstance3D" parent="."]
+position = Vector3(0.42, 1.2, 0.1)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("MeshCrank")
+
+[node name="CrankHandle" type="MeshInstance3D" parent="."]
+position = Vector3(0.59, 1.2, 0.1)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("MeshCrank")
+scale = Vector3(0.7, 0.7, 0.7)

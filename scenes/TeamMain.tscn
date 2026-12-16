@@ -1,0 +1,67 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/Main.tscn" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/Character.tscn" id="2_character"]
+[ext_resource type="PackedScene" path="res://scenes/AssemblyPanel.tscn" id="3_assembly"]
+[ext_resource type="Script" path="res://scripts/characters/bot_brain.gd" id="4_bot_brain"]
+[ext_resource type="Script" path="res://scripts/game/rune_spawner.gd" id="5_rune_spawner"]
+[ext_resource type="Script" path="res://scripts/game/spectator_director.gd" id="6_spectator_director"]
+[ext_resource type="Script" path="res://scripts/game/round_part_picks.gd" id="7_picks"]
+[ext_resource type="Script" path="res://scripts/game/match_audio.gd" id="8_audio"]
+[ext_resource type="Script" path="res://scripts/game/animal_head_spawner.gd" id="9_heads"]
+
+[node name="TeamMain" instance=ExtResource("1_main")]
+team_mode = true
+local_multiplayer_enabled = true
+
+[node name="Player" parent="." index="2"]
+team_id = "coral"
+position = Vector3(-8.5, 2.5, -2)
+rotation = Vector3(0.0, -1.801887, 0.0)
+
+[node name="Bot" parent="." index="3"]
+team_id = "teal"
+position = Vector3(8.5, 2.5, -2)
+
+[node name="ally_1" parent="." instance=ExtResource("2_character")]
+participant_id = "ally_1"
+is_bot = true
+team_id = "coral"
+position = Vector3(-8.5, 2.5, 2)
+
+[node name="bot_2" parent="." instance=ExtResource("2_character")]
+participant_id = "bot_2"
+is_bot = true
+team_id = "teal"
+position = Vector3(8.5, 2.5, 2)
+
+[node name="AssemblyPanel" parent="." instance=ExtResource("3_assembly")]
+actor_path = NodePath("../Player")
+
+[node name="AllyBrain" type="Node" parent="."]
+script = ExtResource("4_bot_brain")
+actor_path = NodePath("../ally_1")
+player_path = NodePath("../Player")
+head_path = NodePath("../KingHead")
+
+[node name="SecondEnemyBrain" type="Node" parent="."]
+script = ExtResource("4_bot_brain")
+actor_path = NodePath("../bot_2")
+player_path = NodePath("../Player")
+head_path = NodePath("../KingHead")
+
+[node name="RuneSpawner" type="Node3D" parent="."]
+script = ExtResource("5_rune_spawner")
+spawn_positions = Array[Vector3]([Vector3(-3.5, 1.85, 0), Vector3(0, 1.85, -3.5), Vector3(3.5, 1.85, 0)])
+
+[node name="AnimalHeadSpawner" type="Node3D" parent="."]
+script = ExtResource("9_heads")
+
+[node name="SpectatorDirector" type="Node3D" parent="."]
+script = ExtResource("6_spectator_director")
+
+[node name="PartPicks" type="Node" parent="."]
+script = ExtResource("7_picks")
+
+[node name="MatchAudio" type="Node" parent="."]
+script = ExtResource("8_audio")

@@ -1,0 +1,209 @@
+"""Local-only WebRTC signaling and private, time-limited browser seats."""
+import asyncio
+import json
+import secrets
+import socket
+import time
+from pathlib import Path
+
+from aiohttp import web
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
+
+from media_stream import Audio, Video, receive, send
+
+PAGES = Path(__file__).parent
+H264 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"]
+
+
+class Seat:
+    def __init__(self, number):
+        self.number = number
+        self.token = secrets.token_urlsafe(32)
+        self.mark = secrets.token_hex(3).upper()
+        self.disconnected = asyncio.Event()
+        self.sock = self.pc = self.video = self.audio = None
+        self.fps = self.rate = self.inputs = 0
+
+    async def attach(self, listener):
+        loop = asyncio.get_running_loop()
+        self.sock, _ = await asyncio.wait_for(loop.sock_accept(listener), 40)
+        self.sock.settimeout(None)
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.receiver = asyncio.create_task(asyncio.to_thread(receive, self.sock, loop, self))
+
+    async def release(self, pc):
+        if pc is None or pc is not self.pc:
+            return
+        self.pc = self.video = self.audio = None
+        self.fps = self.rate = 0
+        if not self.disconnected.is_set():
+            try:
+                send(self.sock, {"stream": False})
+            except OSError:
+                self.disconnected.set()
+        await pc.close()
+
+    async def close(self):
+        await self.release(self.pc)
+        if self.sock:
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.sock.close()
+            await self.receiver
+
+    async def monitor(self, pc):
+        start = last = time.monotonic()
+        previous_bytes = previous_frames = 0
+        while self.pc is pc:
+            await asyncio.sleep(2)
+            stats = (await pc.getStats()).values()
+            if self.pc is not pc:
+                return
+            now = time.monotonic()
+            if pc.connectionState != "connected" and now - start > 20:
+                await self.release(pc)
+                return
+            total = sum(s.bytesSent for s in stats if s.type == "transport")
+            self.rate = round(8 * (total - previous_bytes) / (now - last) / 1e6, 2)
+            self.fps = round((self.video.count - previous_frames) / (now - last), 1)
+            previous_frames, previous_bytes, last = self.video.count, total, now
+            # Browser RTCP reports fractionLost in units of 1/256. Step down
+            # quickly on sustained loss and recover only after a clean interval.
+            for s in stats:
+                if s.type == "remote-inbound-rtp" and s.kind == "video":
+                    if s.fractionLost >= 8:
+                        self.video.mbps = max(3, self.video.mbps - 2)
+                        start = now
+                    elif s.fractionLost == 0 and now - start > 10:
+                        self.video.mbps = min(8, self.video.mbps + 1)
+                        start = now
+
+    async def accept(self, sdp):
+        pc = self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self.video, self.audio = Video(), Audio()
+        channel = None
+
+        @pc.on("connectionstatechange")
+        async def state():
+            if self.pc is not pc:
+                return
+            if pc.connectionState == "connected":
+                send(self.sock, {"stream": True})
+            elif pc.connectionState in ("failed", "closed"):
+                await self.release(pc)
+
+        @pc.on("datachannel")
+        def on_channel(dc):
+            nonlocal channel
+            if channel or dc.label != "input":
+                dc.close()
+                return
+            channel = dc
+            dc.on("close", lambda: asyncio.create_task(self.release(pc)))
+            window, count = time.monotonic(), 0
+
+            @dc.on("message")
+            def input_message(msg):
+                nonlocal window, count
+                if self.pc is not pc or not isinstance(msg, str) or len(msg) > 1024:
+                    return
+                now = time.monotonic()
+                if now - window >= 1:
+                    window, count = now, 0
+                count += 1
+                if count > 180:
+                    return
+                try:
+                    data = json.loads(msg)
+                    if isinstance(data, dict) and data.keys() == {"keys", "buttons", "dx", "dy", "pad", "bits"}:
+                        send(self.sock, data)
+                        self.inputs += 1
+                except (ValueError, RecursionError):
+                    pass
+                except OSError:
+                    self.disconnected.set()
+
+        try:
+            async with asyncio.timeout(10):
+                pc.addTransceiver(self.video, direction="sendonly").setCodecPreferences(H264)
+                pc.addTransceiver(self.audio, direction="sendonly")
+                await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
+                tracks = pc.getTransceivers()
+                if sorted(t.kind for t in tracks) != ["audio", "video"] or pc.sctp is None:
+                    raise ValueError("Unexpected tracks")
+                await pc.setLocalDescription(await pc.createAnswer())
+                if self.pc is not pc:
+                    raise ValueError("Seat revoked")
+                self.monitor_task = asyncio.create_task(self.monitor(pc))
+                return web.json_response({"seat": self.number, "type": "answer", "sdp": pc.localDescription.sdp})
+        except BaseException:
+            await self.release(pc)
+            raise
+
+
+class Room:
+    def __init__(self, numbers, port, minutes):
+        self.seats = {i: Seat(i) for i in numbers}
+        self.origin = f"http://127.0.0.1:{port}"
+        self.admin = secrets.token_urlsafe(32)
+        self.expires = time.monotonic() + 60 * minutes
+        self.stop = asyncio.Event()
+
+    def application(self):
+        @web.middleware
+        async def local_only(request, handler):
+            if "http://" + request.host != self.origin or request.headers.get("Origin", self.origin) != self.origin:
+                raise web.HTTPForbidden()
+            response = await handler(request)
+            response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                     "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"})
+            return response
+
+        app = web.Application(middlewares=[local_only], client_max_size=65536)
+        for page in ("play", "host"):
+            content = (PAGES / ("player.html" if page == "play" else "host.html")).read_text("utf-8")
+            async def html(request, body=content):
+                return web.Response(text=body, content_type="text/html")
+            app.router.add_get("/" + page, html)
+        app.router.add_post("/offer", self.offer)
+        app.router.add_post("/control", self.control)
+        return app
+
+    async def offer(self, request):
+        try:
+            data = await request.json()
+        except (ValueError, web.HTTPBadRequest):
+            data = None
+        if not isinstance(data, dict) or not data.get("token") or self.stop.is_set() or time.monotonic() >= self.expires:
+            return web.json_response({"error": "邀请无效或已过期"}, status=403)
+        seat = next((s for s in self.seats.values() if s.token == data["token"]), None)
+        if not seat:
+            return web.json_response({"error": "邀请无效或已撤销"}, status=403)
+        if seat.pc:
+            return web.json_response({"error": "该席位已连接，请先退出原页面"}, status=409)
+        if data.get("type") != "offer" or not isinstance(data.get("sdp"), str):
+            return web.json_response({"error": "浏览器请求格式错误"}, status=400)
+        try:
+            return await seat.accept(data["sdp"])
+        except Exception:
+            return web.json_response({"error": "无法协商音视频，请使用新版 Chrome 或 Edge"}, status=400)
+
+    async def control(self, request):
+        if request.headers.get("Authorization") != "Bearer " + self.admin:
+            raise web.HTTPForbidden()
+        data = await request.json()
+        if data.get("action") == "stop":
+            self.stop.set()
+        elif data.get("action") in ("revoke", "renew"):
+            s = self.seats.get(data.get("seat"))
+            if not s:
+                raise web.HTTPBadRequest()
+            s.token = secrets.token_urlsafe(32) if data["action"] == "renew" else None
+            await s.release(s.pc)
+        return web.json_response({
+            "remaining": max(0, int(self.expires - time.monotonic())),
+            "seats": [{"seat": s.number, "mark": s.mark, "token": s.token, "fps": s.fps, "rate": s.rate,
+                       "state": s.pc.connectionState if s.pc else "idle"} for s in self.seats.values()]
+        })

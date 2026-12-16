@@ -1,0 +1,129 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/revolution-square/buildings/paris-tall-townhouse.glb" id="1_townhouse"]
+[ext_resource type="PackedScene" path="res://assets/environment/revolution-square/buildings/revolution-palace-main.glb" id="2_palace"]
+[ext_resource type="PackedScene" path="res://assets/environment/revolution-square/buildings/stone-bastion-gatehouse.glb" id="3_gatehouse"]
+[ext_resource type="PackedScene" path="res://assets/environment/revolution-square/buildings/paris-corner-block.glb" id="4_corner"]
+[ext_resource type="Shader" path="res://assets/environment/revolution-square/street_paving.gdshader" id="5_paving"]
+
+[sub_resource type="BoxShape3D" id="PalaceFootprint"]
+size = Vector3(25, 23, 13.59)
+
+[sub_resource type="BoxShape3D" id="TownhouseFootprint"]
+size = Vector3(13.79, 22, 9.6)
+
+[sub_resource type="BoxShape3D" id="GatehouseFootprint"]
+size = Vector3(19.02, 22, 16.29)
+
+[sub_resource type="BoxShape3D" id="CornerFootprint"]
+size = Vector3(26.85, 21, 21.06)
+
+[sub_resource type="BoxMesh" id="SideStreetMesh"]
+size = Vector3(21.6, 1.4, 59)
+
+[sub_resource type="BoxMesh" id="RearStreetMesh"]
+size = Vector3(73.2, 1.4, 23.8)
+
+[sub_resource type="ShaderMaterial" id="PlinthMaterial"]
+shader = ExtResource("5_paving")
+
+[node name="RevolutionSquareBuildings" type="Node3D"]
+
+[node name="PalaceMain" type="Node3D" parent="."]
+position = Vector3(0, 1.4, -32)
+
+[node name="Visual" parent="PalaceMain" instance=ExtResource("2_palace")]
+
+[node name="Collision" type="StaticBody3D" parent="PalaceMain"]
+
+[node name="Footprint" type="CollisionShape3D" parent="PalaceMain/Collision"]
+position = Vector3(0, 11.5, 0)
+shape = SubResource("PalaceFootprint")
+
+[node name="TownhouseLeftRear" type="Node3D" parent="."]
+position = Vector3(-25.5, 1.4, 22)
+rotation = Vector3(0, 1.570796, 0)
+
+[node name="Visual" parent="TownhouseLeftRear" instance=ExtResource("1_townhouse")]
+
+[node name="Collision" type="StaticBody3D" parent="TownhouseLeftRear"]
+
+[node name="Footprint" type="CollisionShape3D" parent="TownhouseLeftRear/Collision"]
+position = Vector3(0, 11, 0)
+shape = SubResource("TownhouseFootprint")
+
+[node name="TownhouseRightRear" type="Node3D" parent="."]
+position = Vector3(25.5, 1.4, 36)
+rotation = Vector3(0, -1.570796, 0)
+
+[node name="Visual" parent="TownhouseRightRear" instance=ExtResource("1_townhouse")]
+
+[node name="Collision" type="StaticBody3D" parent="TownhouseRightRear"]
+
+[node name="Footprint" type="CollisionShape3D" parent="TownhouseRightRear/Collision"]
+position = Vector3(0, 11, 0)
+shape = SubResource("TownhouseFootprint")
+
+[node name="TownhouseLeftFront" type="Node3D" parent="."]
+position = Vector3(-25.5, 1.4, 36)
+rotation = Vector3(0, 1.570796, 0)
+
+[node name="Visual" parent="TownhouseLeftFront" instance=ExtResource("1_townhouse")]
+
+[node name="Collision" type="StaticBody3D" parent="TownhouseLeftFront"]
+
+[node name="Footprint" type="CollisionShape3D" parent="TownhouseLeftFront/Collision"]
+position = Vector3(0, 11, 0)
+shape = SubResource("TownhouseFootprint")
+
+[node name="TownhouseRightFront" type="Node3D" parent="."]
+position = Vector3(25.5, 1.4, 22)
+rotation = Vector3(0, -1.570796, 0)
+
+[node name="Visual" parent="TownhouseRightFront" instance=ExtResource("1_townhouse")]
+
+[node name="Collision" type="StaticBody3D" parent="TownhouseRightFront"]
+
+[node name="Footprint" type="CollisionShape3D" parent="TownhouseRightFront/Collision"]
+position = Vector3(0, 11, 0)
+shape = SubResource("TownhouseFootprint")
+
+[node name="GatehouseRearLeft" type="Node3D" parent="."]
+position = Vector3(-26, 1.4, 1)
+rotation = Vector3(0, 1.570796, 0)
+
+[node name="Visual" parent="GatehouseRearLeft" instance=ExtResource("3_gatehouse")]
+
+[node name="Collision" type="StaticBody3D" parent="GatehouseRearLeft"]
+
+[node name="Footprint" type="CollisionShape3D" parent="GatehouseRearLeft/Collision"]
+position = Vector3(0, 11, 0)
+shape = SubResource("GatehouseFootprint")
+
+[node name="CornerBlockRearRight" type="Node3D" parent="."]
+position = Vector3(26, 1.4, -2)
+rotation = Vector3(0, -1.570796, 0)
+
+[node name="Visual" parent="CornerBlockRearRight" instance=ExtResource("4_corner")]
+
+[node name="Collision" type="StaticBody3D" parent="CornerBlockRearRight"]
+
+[node name="Footprint" type="CollisionShape3D" parent="CornerBlockRearRight/Collision"]
+position = Vector3(0, 10.5, 0)
+shape = SubResource("CornerFootprint")
+
+[node name="LeftContinuousStreet" type="MeshInstance3D" parent="."]
+position = Vector3(-25.8, 0.7, 14.5)
+material_override = SubResource("PlinthMaterial")
+mesh = SubResource("SideStreetMesh")
+
+[node name="RightContinuousStreet" type="MeshInstance3D" parent="."]
+position = Vector3(25.8, 0.7, 14.5)
+material_override = SubResource("PlinthMaterial")
+mesh = SubResource("SideStreetMesh")
+
+[node name="RearContinuousStreet" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.7, -26.9)
+material_override = SubResource("PlinthMaterial")
+mesh = SubResource("RearStreetMesh")
+

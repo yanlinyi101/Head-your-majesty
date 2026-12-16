@@ -1,0 +1,132 @@
+extends SceneTree
+
+const Team := preload("res://scenes/TeamMain.tscn")
+const Replica := preload("res://scripts/network/world_replica.gd")
+const Wire := preload("res://scripts/network/playtest_wire.gd")
+var failures: Array[String] = []
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	var host := Team.instantiate()
+	root.add_child(host)
+	var writer := Replica.new()
+	var actor: CharacterActor = host.actors[1]
+	var loadout: CharacterLoadout = actor.get_node("Loadout")
+	loadout.equip_limb_pair("fore", "crab")
+	loadout.set_part("head", "eagle")
+	var rune_position: Vector3 = host.get_node("RuneSpawner").get_active_runes()[0].global_position
+	var animal: AnimalHead = host.get_node("AnimalHeadSpawner").spawn_at("frog", Vector3(2, 4, -1))
+	var rig := actor.get_node("PhysicalRig") as PhysicalRig
+	var hand := rig.get_node("LeftHandGrabber") as HandGrabber
+	hand.held_body = animal
+	rig.raised = true
+	actor.abilities.state.energy = 56.0
+	actor.abilities.state.active_species = "crab"
+	actor.abilities.ram_crab._lift_remaining = 0.6
+	var opening := _wire(writer.capture(host))
+	actor.abilities.state.end_active_effect()
+	actor.abilities.ram_crab.end_ultra()
+	hand.held_body = null
+	animal.queue_free()
+	host.get_node("RuneSpawner").stop_spawning()
+	host._wear_head(actor)
+	_check(host.king_head.carrier_node == actor, "Host validly wears king head before transmission")
+	host.match_controller.advance_match_time(2.1)
+	actor.global_position += Vector3.RIGHT
+	rig.get_upper_body().global_position += Vector3.RIGHT
+	var crowned := _wire(writer.capture(host))
+	var scores: Dictionary = host.match_controller.team_scores.duplicate()
+	var clock: float = host.match_controller.match_time_remaining
+	var position := actor.global_position
+	var upper := rig.get_upper_body().global_position
+	actor.receive_lunge(host.player, 18.0)
+	actor.abilities.frog._show_tongue(position, position + Vector3.LEFT)
+	_check(host.king_head.state == HeadSystem.State.LOOSE, "Host impact knocks off the king head")
+	hand.held_body = host.king_head
+	host._sync_held_head_participants()
+	var dropped := _wire(writer.capture(host))
+	hand.held_body = null
+	for index in 7:
+		var species: String = CharacterLoadout.SPECIES[index % CharacterLoadout.SPECIES.size()]
+		var extra: AnimalHead = host.get_node("AnimalHeadSpawner").spawn_at(species, Vector3(index * 2 - 6, 7, -6))
+		extra.angular_velocity = Vector3(1.2, index, -0.8)
+	for tick in 20:
+		await physics_frame
+	var motion := _wire(writer.capture(host))
+	var pose: Transform3D = rig.get_hand_body("left").global_transform
+	host.free()
+
+	var game := Team.instantiate()
+	root.add_child(game)
+	game.get_node("PlayerController").set_physics_process(false)
+	var reader := Replica.new()
+	reader.setup(game)
+	actor = game.actors[1]
+	rig = actor.get_node("PhysicalRig")
+	hand = rig.get_node("LeftHandGrabber")
+	for repeat in 3:
+		reader.apply(game, opening)
+	_check(rig.raised and hand.held_body is AnimalHead and hand.held_body.species == "frog", "Held animal identity")
+	_check(hand.held_body.freeze and hand.held_body.global_position.is_equal_approx(Vector3(2, 4, -1)), "Replica animal is passive")
+	_check(actor.get_node("Loadout").get_part("fore_right") == "crab" and actor.get_node("Loadout").get_part("head") == "eagle", "Equipment")
+	_check(actor.get_ultra_energy() == 56.0 and is_equal_approx(actor.abilities.active_seconds_remaining(), 0.6), "Ultra and crab timer")
+	var rune: EnergyRune = game.get_node("RuneSpawner").get_active_runes()[0]
+	_check(not rune.is_physics_processing() and rune.global_position == rune_position, "Only host runes may award points")
+	var worn: Array = []
+	game.king_head.worn.connect(func(id): worn.append(id))
+	reader.apply(game, crowned)
+	reader.interpolate(0.025)
+	_check(actor.global_position.x > position.x - 1.0 and actor.global_position.x < position.x, "Smooth partial movement")
+	reader.interpolate(0.05)
+	reader.apply(game, crowned)
+	_check(worn == [actor.participant_id], "Repeated snapshots cannot replay wear")
+	_check(game.king_head.carrier_node == actor and actor.is_carrier and game.king_head.freeze, "Crown ownership")
+	_check(game.get_node("AnimalHeadSpawner").count_animal_heads() == 1 and hand.held_body == null, "No duplicated animal on crown")
+	_check(game.get_node("RuneSpawner").get_active_runes().is_empty(), "Rune despawns")
+	for tick in 15:
+		await physics_frame
+	_check(game.match_controller.team_scores == scores and scores.teal > 0 and is_equal_approx(game.match_controller.match_time_remaining, clock), "No local score or clock drift")
+	_check(actor.global_position.distance_to(position) < 0.01 and rig.get_upper_body().global_position.distance_to(upper) < 0.01, "No local physics drift")
+	_check(not game.get_node("BotBrain").is_physics_processing() and not game.is_physics_processing(), "No local BOT or wear simulation")
+	var impacts := []
+	actor.lunge_hit.connect(func(_source, _target, speed): impacts.append(speed))
+	reader.apply(game, dropped)
+	reader.apply(game, dropped)
+	_check(impacts == [18.0], "Duplicate hit cues suppressed")
+	_check(actor.abilities.frog.get_child_count() == 1, "Short-lived tongue effect is shown once")
+	_check(not actor.is_carrier and game.king_head.carrier_node == null and game.king_head.is_grabbed() and hand.held_body == game.king_head, "Drop and grip")
+	_check(game.match_controller._held_participants == [actor.participant_id], "Holder HUD")
+	reader.apply(game, motion)
+	reader.interpolate(0.1)
+	await physics_frame
+	_check(impacts == [18.0], "Later frames with repeated hits do not replay impacts")
+	_check(game.get_node("AnimalHeadSpawner").count_animal_heads() == 8, "All eight heads survive a missed snapshot")
+	var hand_pose := rig.get_hand_body("left").global_transform
+	_check(hand_pose.origin.distance_to(pose.origin) < 0.01 and hand_pose.basis.y.distance_to(pose.basis.y) < 0.002, "Moving hand physics pose")
+	game.free()
+	# Let the audio thread release the impact and drop playbacks before quitting.
+	await create_timer(0.15).timeout
+	for reason in failures:
+		push_error(reason)
+	print("WORLD REPLICA PASSED" if failures.is_empty() else "WORLD REPLICA FAILED")
+	quit(0 if failures.is_empty() else 1)
+
+func _wire(snapshot: Array) -> Array:
+	var packet := Wire.message(["state", 1, 1, [0, snapshot]])
+	print("World packet ", packet.size(), " bytes")
+	_check(packet.size() < 1200, "World update fits in one ordinary datagram")
+	var data: Array = Wire.read_message(packet)[3]
+	_check(Wire.valid_payload("state", data, 1), "Accept well formed snapshot")
+	_check(not Wire.valid_payload("state", [0, []], 1), "Reject truncated snapshot")
+	_check(not Wire.valid_payload("welcome", [1, "test", [0, 1, 1]], -1), "Reject duplicate seats")
+	_check(not Wire.valid_payload("welcome", [0, "test", [0]], -1), "LAN must reserve P1 for the host")
+	_check(Wire.valid_payload("welcome", [0, "test", [0]], -1, 1), "Spectator host must free P1")
+	_check(Wire.valid_payload("welcome", [3, "test", [3]], -1, 4), "P4 can join first")
+	_check(not Wire.valid_payload("welcome", [2, "test", [0, 2]], -1, 4), "P4 worker rejected another seat")
+	return data[1]
+
+func _check(ok: bool, reason: String) -> void:
+	if not ok:
+		failures.append(reason)

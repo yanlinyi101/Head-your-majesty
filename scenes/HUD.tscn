@@ -5,61 +5,215 @@
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
-[node name="Panel" type="Panel" parent="."]
-anchors_preset = 10
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
-offset_bottom = 92.0
-
-[node name="TimerLabel" type="Label" parent="Panel"]
-unique_name_in_owner = true
-offset_left = 16.0
-offset_top = 10.0
-offset_right = 160.0
-offset_bottom = 42.0
-text = "03:00"
-
-[node name="ScoreLabel" type="Label" parent="Panel"]
-unique_name_in_owner = true
-offset_left = 16.0
-offset_top = 48.0
-offset_right = 520.0
-offset_bottom = 80.0
-text = "player: 0  bot_1: 0"
-
-[node name="CarrierLabel" type="Label" parent="Panel"]
-unique_name_in_owner = true
-offset_left = 220.0
-offset_top = 10.0
-offset_right = 520.0
-offset_bottom = 42.0
-text = "Carrier: none"
-
-[node name="PromptLabel" type="Label" parent="."]
-unique_name_in_owner = true
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -110.0
-offset_top = -90.0
-offset_right = 110.0
-offset_bottom = -60.0
-text = "Press E to wear head"
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopBar" type="PanelContainer" parent="Root"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.0
+anchor_right = 0.5
+anchor_bottom = 0.0
+offset_left = -450.0
+offset_top = 8.0
+offset_right = 450.0
+offset_bottom = 84.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="Root/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+mouse_filter = 2
+
+[node name="CoralBadgePanel" type="PanelContainer" parent="Root/TopBar/Row"]
+custom_minimum_size = Vector2(166, 70)
+layout_mode = 2
+visible = false
+mouse_filter = 2
+
+[node name="CoralBadgeRow" type="HBoxContainer" parent="Root/TopBar/Row/CoralBadgePanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+alignment = 1
+mouse_filter = 2
+
+[node name="PlayerCard" type="PanelContainer" parent="Root/TopBar/Row"]
+custom_minimum_size = Vector2(160, 70)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="PlayerScoreStack" type="VBoxContainer" parent="Root/TopBar/Row/PlayerCard"]
+layout_mode = 2
+theme_override_constants/separation = 0
+mouse_filter = 2
+
+[node name="ScoreLabel" type="Label" parent="Root/TopBar/Row/PlayerCard/PlayerScoreStack"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+text = "珊瑚队\n合法性 0/90"
 horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CoralTargetProgress" type="ProgressBar" parent="Root/TopBar/Row/PlayerCard/PlayerScoreStack"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
 visible = false
 
-[node name="ResultLabel" type="Label" parent="."]
+[node name="CenterCard" type="PanelContainer" parent="Root/TopBar/Row"]
+custom_minimum_size = Vector2(160, 70)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="CenterStack" type="VBoxContainer" parent="Root/TopBar/Row/CenterCard"]
+layout_mode = 2
+theme_override_constants/separation = 0
+mouse_filter = 2
+
+[node name="TimerLabel" type="Label" parent="Root/TopBar/Row/CenterCard/CenterStack"]
 unique_name_in_owner = true
-anchors_preset = 8
+layout_mode = 2
+mouse_filter = 2
+text = "03:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CarrierLabel" type="Label" parent="Root/TopBar/Row/CenterCard/CenterStack"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+text = "戴头者：无"
+horizontal_alignment = 1
+
+[node name="OpponentCard" type="PanelContainer" parent="Root/TopBar/Row"]
+custom_minimum_size = Vector2(160, 70)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="OpponentScoreStack" type="VBoxContainer" parent="Root/TopBar/Row/OpponentCard"]
+layout_mode = 2
+theme_override_constants/separation = 0
+mouse_filter = 2
+
+[node name="OpponentLabel" type="Label" parent="Root/TopBar/Row/OpponentCard/OpponentScoreStack"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+text = "青绿队\n合法性 0/90"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TealTargetProgress" type="ProgressBar" parent="Root/TopBar/Row/OpponentCard/OpponentScoreStack"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+visible = false
+
+[node name="TealBadgePanel" type="PanelContainer" parent="Root/TopBar/Row"]
+custom_minimum_size = Vector2(166, 70)
+layout_mode = 2
+visible = false
+mouse_filter = 2
+
+[node name="TealBadgeRow" type="HBoxContainer" parent="Root/TopBar/Row/TealBadgePanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+alignment = 1
+mouse_filter = 2
+
+[node name="PromptCard" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+anchor_left = 1.0
+offset_left = -400.0
+offset_top = -80.0
+offset_right = -24.0
+offset_bottom = -28.0
+mouse_filter = 2
+
+[node name="PromptStack" type="VBoxContainer" parent="Root/PromptCard"]
+layout_mode = 2
+theme_override_constants/separation = 2
+mouse_filter = 2
+
+[node name="PromptLabel" type="Label" parent="Root/PromptCard/PromptStack"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="CooldownBar" type="ProgressBar" parent="Root/PromptCard/PromptStack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 6)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+show_percentage = false
+visible = false
+
+[node name="ResultShade" type="ColorRect" parent="Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.16, 0.55)
+mouse_filter = 2
+
+[node name="ResultCard" type="PanelContainer" parent="Root/ResultShade"]
+layout_mode = 0
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -160.0
-offset_top = -40.0
-offset_right = 160.0
-offset_bottom = 40.0
-text = ""
+offset_left = -250.0
+offset_top = -110.0
+offset_right = 250.0
+offset_bottom = 110.0
+mouse_filter = 2
+
+[node name="ResultLabel" type="Label" parent="Root/ResultShade/ResultCard"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+text = "比赛结束"
 horizontal_alignment = 1
-visible = false
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="ResetButton" type="Button" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -108.0
+offset_top = 122.0
+offset_right = -8.0
+offset_bottom = 154.0
+grow_horizontal = 0
+mouse_filter = 0
+text = "重新开始"

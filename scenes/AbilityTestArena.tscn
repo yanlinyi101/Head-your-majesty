@@ -1,0 +1,240 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/DaytimeSky.tscn" id="1_daytime_sky"]
+
+[sub_resource type="BoxShape3D" id="floor_shape"]
+size = Vector3(96, 1, 72)
+
+[sub_resource type="BoxMesh" id="floor_mesh"]
+size = Vector3(96, 1, 72)
+
+[sub_resource type="Shader" id="floor_shader"]
+code = "shader_type spatial;\nrender_mode unshaded;\nuniform vec4 floor_color : source_color = vec4(0.16, 0.18, 0.21, 1.0);\nuniform vec4 grid_color : source_color = vec4(0.3, 0.34, 0.4, 1.0);\nuniform vec4 major_grid_color : source_color = vec4(0.42, 0.47, 0.54, 1.0);\nvarying vec3 world_pos;\nvoid vertex() {\n\tworld_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\nvoid fragment() {\n\tvec2 minor_cell = abs(fract(world_pos.xz) - vec2(0.5));\n\tfloat minor_line = 1.0 - smoothstep(0.455, 0.495, min(minor_cell.x, minor_cell.y));\n\tvec2 major_cell = abs(fract(world_pos.xz / 5.0) - vec2(0.5));\n\tfloat major_line = 1.0 - smoothstep(0.46, 0.495, min(major_cell.x, major_cell.y));\n\tvec3 minor_color = mix(floor_color.rgb, grid_color.rgb, minor_line * 0.6);\n\tALBEDO = mix(minor_color, major_grid_color.rgb, major_line * 0.75);\n\tROUGHNESS = 0.95;\n}"
+
+[sub_resource type="ShaderMaterial" id="floor_mat"]
+shader = SubResource("floor_shader")
+
+[sub_resource type="BoxMesh" id="zone_mesh"]
+size = Vector3(1, 0.02, 1)
+
+[sub_resource type="StandardMaterial3D" id="zone_claw_mat"]
+albedo_color = Color(0.42, 0.22, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="zone_hook_mat"]
+albedo_color = Color(0.36, 0.28, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="zone_kick_mat"]
+albedo_color = Color(0.29, 0.2, 0.38, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="zone_glide_mat"]
+albedo_color = Color(0.12, 0.3, 0.39, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="zone_landing_mat"]
+albedo_color = Color(0.14, 0.34, 0.22, 1)
+roughness = 0.95
+
+[sub_resource type="BoxShape3D" id="lowwall_shape"]
+size = Vector3(3.2, 0.9, 0.45)
+
+[sub_resource type="BoxMesh" id="lowwall_mesh"]
+size = Vector3(3.2, 0.9, 0.45)
+
+[sub_resource type="StandardMaterial3D" id="wall_mat"]
+albedo_color = Color(0.76, 0.43, 0.18, 1)
+roughness = 0.85
+
+[sub_resource type="CylinderShape3D" id="pillar_shape"]
+radius = 0.55
+height = 3.4
+
+[sub_resource type="CylinderMesh" id="pillar_mesh"]
+top_radius = 0.55
+bottom_radius = 0.55
+height = 3.4
+
+[sub_resource type="BoxShape3D" id="wall_shape"]
+size = Vector3(0.65, 3.2, 5.5)
+
+[sub_resource type="BoxMesh" id="wall_mesh"]
+size = Vector3(0.65, 3.2, 5.5)
+
+[sub_resource type="BoxShape3D" id="platform_shape"]
+size = Vector3(5, 0.5, 4)
+
+[sub_resource type="BoxMesh" id="platform_mesh"]
+size = Vector3(5, 0.5, 4)
+
+[sub_resource type="BoxShape3D" id="ramp_shape"]
+size = Vector3(2.8, 0.35, 9.8)
+
+[sub_resource type="BoxMesh" id="ramp_mesh"]
+size = Vector3(2.8, 0.35, 9.8)
+
+[sub_resource type="StandardMaterial3D" id="platform_mat"]
+albedo_color = Color(0.18, 0.48, 0.58, 1)
+roughness = 0.9
+
+[node name="AbilityTestArena" type="Node3D"]
+
+[node name="DaytimeSky" parent="." instance=ExtResource("1_daytime_sky")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.82, -0.55, 0)
+light_energy = 1.25
+shadow_enabled = true
+
+[node name="OverviewCamera" type="Camera3D" parent="."]
+position = Vector3(20, 18, 23)
+rotation = Vector3(-0.57, 0.68, 0)
+current = true
+fov = 55.0
+
+[node name="FlatFloor" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FlatFloor" groups=["arena_floor"]]
+shape = SubResource("floor_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FlatFloor"]
+mesh = SubResource("floor_mesh")
+surface_material_override/0 = SubResource("floor_mat")
+
+[node name="LowWallEdge" type="StaticBody3D" parent="."]
+position = Vector3(-11, 0.45, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LowWallEdge"]
+shape = SubResource("lowwall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LowWallEdge"]
+mesh = SubResource("lowwall_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="HookPillar" type="StaticBody3D" parent="."]
+position = Vector3(-7, 1.7, 1)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HookPillar"]
+shape = SubResource("pillar_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="HookPillar"]
+mesh = SubResource("pillar_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="WallKickWall" type="StaticBody3D" parent="."]
+position = Vector3(-1, 1.6, -8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallKickWall"]
+shape = SubResource("wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallKickWall"]
+mesh = SubResource("wall_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="ElevatedPlatform" type="StaticBody3D" parent="."]
+position = Vector3(7, 2.5, -7)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ElevatedPlatform"]
+shape = SubResource("platform_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ElevatedPlatform"]
+mesh = SubResource("platform_mesh")
+surface_material_override/0 = SubResource("platform_mat")
+
+[node name="GlideRamp" type="StaticBody3D" parent="."]
+position = Vector3(7, 1.275, -0.45)
+rotation = Vector3(0.28, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GlideRamp"]
+shape = SubResource("ramp_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GlideRamp"]
+mesh = SubResource("ramp_mesh")
+surface_material_override/0 = SubResource("platform_mat")
+
+[node name="HeadTestStart" type="Marker3D" parent="."]
+position = Vector3(7, 4.5, -7)
+
+[node name="LandingArea" type="Marker3D" parent="."]
+position = Vector3(8, 0.2, 7)
+
+[node name="LowWallSpawn" type="Marker3D" parent="."]
+position = Vector3(-11, 1.2, -8)
+
+[node name="PillarSpawn" type="Marker3D" parent="."]
+position = Vector3(-8, 0.2, 1)
+
+[node name="WallKickSpawn" type="Marker3D" parent="."]
+position = Vector3(-4, 0.2, -8)
+
+[node name="Labels" type="Node3D" parent="."]
+
+[node name="Zone01Claw" type="MeshInstance3D" parent="."]
+position = Vector3(-11, 0.02, -5)
+scale = Vector3(5, 1, 4.5)
+mesh = SubResource("zone_mesh")
+surface_material_override/0 = SubResource("zone_claw_mat")
+
+[node name="Zone02Hook" type="MeshInstance3D" parent="."]
+position = Vector3(-7, 0.02, 1)
+scale = Vector3(6, 1, 6)
+mesh = SubResource("zone_mesh")
+surface_material_override/0 = SubResource("zone_hook_mat")
+
+[node name="Zone03WallKick" type="MeshInstance3D" parent="."]
+position = Vector3(-1, 0.02, -8)
+scale = Vector3(8, 1, 6)
+mesh = SubResource("zone_mesh")
+surface_material_override/0 = SubResource("zone_kick_mat")
+
+[node name="Zone04WingDive" type="MeshInstance3D" parent="."]
+position = Vector3(7, 0.02, -3.2)
+scale = Vector3(8, 1, 13)
+mesh = SubResource("zone_mesh")
+surface_material_override/0 = SubResource("zone_glide_mat")
+
+[node name="Zone05Landing" type="MeshInstance3D" parent="."]
+position = Vector3(8, 0.02, 7)
+scale = Vector3(8, 1, 7)
+mesh = SubResource("zone_mesh")
+surface_material_override/0 = SubResource("zone_landing_mat")
+
+[node name="ZoneLabels" type="Node3D" parent="Labels"]
+
+[node name="Zone01" type="Label3D" parent="Labels/ZoneLabels"]
+position = Vector3(-14, 0.42, -2)
+text = "01 CLAW"
+billboard = 1
+font_size = 48
+pixel_size = 0.012
+
+[node name="Zone02" type="Label3D" parent="Labels/ZoneLabels"]
+position = Vector3(-7, 0.42, 4)
+text = "02 HOOK"
+billboard = 1
+font_size = 48
+pixel_size = 0.012
+
+[node name="Zone03" type="Label3D" parent="Labels/ZoneLabels"]
+position = Vector3(2.2, 0.42, -5.1)
+text = "03 KICK"
+billboard = 1
+font_size = 48
+pixel_size = 0.012
+
+[node name="Zone04" type="Label3D" parent="Labels/ZoneLabels"]
+position = Vector3(10, 0.42, 2.5)
+text = "04 DIVE / GLIDE"
+billboard = 1
+font_size = 48
+pixel_size = 0.012
+
+[node name="Zone05" type="Label3D" parent="Labels/ZoneLabels"]
+position = Vector3(8, 0.42, 7)
+text = "05 LANDING"
+billboard = 1
+font_size = 48
+pixel_size = 0.012
+

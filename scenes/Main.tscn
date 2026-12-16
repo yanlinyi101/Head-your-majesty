@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://heads_off_main"]
+[gd_scene load_steps=15 format=3 uid="uid://heads_off_main"]
 
 [ext_resource type="PackedScene" path="res://scenes/Arena.tscn" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/Character.tscn" id="2_character"]
@@ -8,6 +8,16 @@
 [ext_resource type="Script" path="res://scripts/game/main_game.gd" id="6_main_game"]
 [ext_resource type="Script" path="res://scripts/characters/bot_brain.gd" id="7_bot_brain"]
 [ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="8_hud"]
+[ext_resource type="PackedScene" path="res://scenes/DaytimeSky.tscn" id="9_daytime_sky"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_prop"]
+size = Vector3(0.5, 0.5, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_prop"]
+size = Vector3(0.5, 0.5, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="PropMaterial"]
+albedo_color = Color(0.9, 0.55, 0.18, 1)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("6_main_game")
@@ -19,12 +29,34 @@ script = ExtResource("4_match")
 
 [node name="Player" parent="." instance=ExtResource("2_character")]
 participant_id = "player"
-position = Vector3(-3, 2, -3)
+position = Vector3(-1.5, 2.5, 3)
 
 [node name="Bot" parent="." instance=ExtResource("2_character")]
 participant_id = "bot_1"
 is_bot = true
-position = Vector3(3, 2, -3)
+position = Vector3(1.5, 2.5, 3)
+
+[node name="CarryBlockA" type="RigidBody3D" parent="." groups=["grabbable"]]
+mass = 1.0
+position = Vector3(-2, 1.7, 1.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CarryBlockA"]
+shape = SubResource("BoxShape3D_prop")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CarryBlockA"]
+mesh = SubResource("BoxMesh_prop")
+material_override = SubResource("PropMaterial")
+
+[node name="CarryBlockB" type="RigidBody3D" parent="." groups=["grabbable"]]
+mass = 1.0
+position = Vector3(2, 1.7, 1.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CarryBlockB"]
+shape = SubResource("BoxShape3D_prop")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CarryBlockB"]
+mesh = SubResource("BoxMesh_prop")
+material_override = SubResource("PropMaterial")
 
 [node name="KingHead" parent="." instance=ExtResource("3_head")]
 drop_origin = Vector3(0, 6, 0)
@@ -32,9 +64,14 @@ drop_origin = Vector3(0, 6, 0)
 [node name="CameraPivot" type="Node3D" parent="Player"]
 position = Vector3(0, 1.2, 0)
 
-[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot"]
-position = Vector3(0, 3.2, 7)
-rotation = Vector3(-0.35, 0, 0)
+[node name="CameraSpringArm" type="SpringArm3D" parent="Player/CameraPivot"]
+position = Vector3(0, 1.7, 0)
+spring_length = 5.5
+margin = 0.15
+collision_mask = 1
+
+[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/CameraSpringArm"]
+rotation = Vector3(-0.12, 0, 0)
 current = true
 
 [node name="PlayerController" type="Node" parent="."]
@@ -44,6 +81,8 @@ camera_pivot_path = NodePath("../Player/CameraPivot")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.9, 0.4, 0.2)
+
+[node name="DaytimeSky" parent="." instance=ExtResource("9_daytime_sky")]
 
 [node name="BotBrain" type="Node" parent="."]
 script = ExtResource("7_bot_brain")

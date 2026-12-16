@@ -1,0 +1,41 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/TeamMain.tscn" id="1_team"]
+[ext_resource type="PackedScene" path="res://scenes/bowling/BowlingField.tscn" id="2_field"]
+
+[node name="RoyalBowlingMatch" instance=ExtResource("1_team")]
+
+[node name="MatchController" parent="."]
+match_mode = "bowling"
+
+[node name="Player" parent="."]
+position = Vector3(-18, 1.4, 30)
+rotation = Vector3(0, -1.82, 0)
+
+[node name="ally_1" parent="."]
+position = Vector3(-11, 1.4, 38)
+rotation = Vector3(0, -1.36, 0)
+
+[node name="Bot" parent="."]
+position = Vector3(11, 1.4, 30)
+rotation = Vector3(0, 1.32, 0)
+
+[node name="bot_2" parent="."]
+position = Vector3(18, 1.4, 38)
+rotation = Vector3(0, 1.80, 0)
+
+[node name="KingHead" parent="."]
+visible = false
+process_mode = 4
+collision_layer = 0
+collision_mask = 0
+drop_origin = Vector3(0, -1000, 0)
+
+[node name="AnimalHeadSpawner" parent="."]
+process_mode = 4
+
+[node name="RuneSpawner" parent="."]
+process_mode = 4
+spawn_positions = Array[Vector3]([])
+
+[node name="RoyalBowling" parent="." instance=ExtResource("2_field")]

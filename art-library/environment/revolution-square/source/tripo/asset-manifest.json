@@ -1,0 +1,57 @@
+{
+  "schema": "revolution-square-tripo-archive-v1",
+  "date": "2026-11-26",
+  "identity_verified_by": "Blender front renders, primary agent",
+  "assets": [
+    {
+      "slug": "spectator-puppet",
+      "source_filename": "boy character 3d model.glb",
+      "source_path": "C:\\Users\\Admin\\Downloads\\boy character 3d model.glb",
+      "archive_path": "art-library/environment/revolution-square/source/tripo/spectator-puppet/spectator-puppet-original.glb",
+      "sha256": "E9798D728ED9C7AE17A44888753E6C4C41DE32FF7ECDDC7B198CBA489D79ABF8",
+      "size_bytes": 146620304,
+      "front_axis": "-Y",
+      "rotation_z_degrees": 0
+    },
+    {
+      "slug": "tree-canopy",
+      "source_filename": "57f984e7-f306-4d12-b276-51560ffa113d.glb",
+      "source_path": "C:\\Users\\Admin\\Downloads\\57f984e7-f306-4d12-b276-51560ffa113d.glb",
+      "archive_path": "art-library/environment/revolution-square/source/tripo/tree-canopy/tree-canopy-original.glb",
+      "sha256": "64647B5B26C55AD85F2975696E0F66DF6A12017B1266015B005ACB54C7DC8879",
+      "size_bytes": 146440648,
+      "front_axis": "-Y",
+      "rotation_z_degrees": 0
+    },
+    {
+      "slug": "pediment-relief",
+      "source_filename": "8a15a0cf-6c1f-4b26-8148-c5d5e8a6779d.glb",
+      "source_path": "C:\\Users\\Admin\\Downloads\\8a15a0cf-6c1f-4b26-8148-c5d5e8a6779d.glb",
+      "archive_path": "art-library/environment/revolution-square/source/tripo/pediment-relief/pediment-relief-original.glb",
+      "sha256": "F4D1233A911D8B957EB9AB8D23E4A997705F981A0C2FFEC45FDB32CF4A2A77B3",
+      "size_bytes": 154116440,
+      "front_axis": "-Y",
+      "rotation_z_degrees": 0
+    },
+    {
+      "slug": "gold-fleur-finial",
+      "source_filename": "dc21c729-ef81-4157-a3dd-193a78968cb9.glb",
+      "source_path": "C:\\Users\\Admin\\Downloads\\dc21c729-ef81-4157-a3dd-193a78968cb9.glb",
+      "archive_path": "art-library/environment/revolution-square/source/tripo/gold-fleur-finial/gold-fleur-finial-original.glb",
+      "sha256": "50DA90314D2D0935CA413230F404DC354D4B3CE51B4D18A57F706FC948E6BC98",
+      "size_bytes": 152356040,
+      "front_axis": "-Y",
+      "rotation_z_degrees": 0
+    },
+    {
+      "slug": "fountain-splash",
+      "source_filename": "76bbf517-8394-48ca-bc84-9dbb8b9f2d5f.glb",
+      "source_path": "C:\\Users\\Admin\\Downloads\\76bbf517-8394-48ca-bc84-9dbb8b9f2d5f.glb",
+      "archive_path": "art-library/environment/revolution-square/source/tripo/fountain-splash/fountain-splash-original.glb",
+      "sha256": "BCC3AF23D0B7C062FBFE245F39E13D099300C08F6A6047DDED261FE819259A58",
+      "size_bytes": 147828924,
+      "front_axis": "-Y",
+      "rotation_z_degrees": 0
+    }
+  ]
+}

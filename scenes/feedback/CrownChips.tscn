@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.99, 0.65, 0.19, 1)
+
+[sub_resource type="BoxMesh" id="Chip"]
+material = SubResource("Wood")
+size = Vector3(0.09, 0.038, 0.13)
+
+[node name="CrownChips" type="CPUParticles3D"]
+emitting = false
+amount = 7
+lifetime = 0.48
+one_shot = true
+explosiveness = 1.0
+mesh = SubResource("Chip")
+spread = 40.0
+gravity = Vector3(0, -11, 0)
+initial_velocity_min = 2.0
+initial_velocity_max = 3.6
+angle_min = -75.0
+angle_max = 75.0
+scale_amount_min = 0.65
+scale_amount_max = 1.0

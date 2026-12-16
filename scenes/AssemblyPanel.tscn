@@ -1,0 +1,144 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/assembly_panel.gd" id="1_script"]
+
+[node name="AssemblyPanel" type="CanvasLayer"]
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.035, 0.055, 0.78)
+
+[node name="Panel" type="PanelContainer" parent="Root"]
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -200.0
+offset_right = 230.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Content" type="VBoxContainer" parent="Root/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Root/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "自由装配"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Root/Panel/Content"]
+layout_mode = 2
+text = "Ultra 权重　头 50% · 前肢 25% · 后肢 25%"
+horizontal_alignment = 1
+
+[node name="Rows" type="VBoxContainer" parent="Root/Panel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeadRow" type="HBoxContainer" parent="Root/Panel/Content/Rows"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Root/Panel/Content/Rows/HeadRow"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+text = "头部"
+
+[node name="HeadOption" type="OptionButton" parent="Root/Panel/Content/Rows/HeadRow" groups=["assembly_slot_options"]]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+metadata/slot = "head"
+
+[node name="ForeRow" type="HBoxContainer" parent="Root/Panel/Content/Rows"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Root/Panel/Content/Rows/ForeRow"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+text = "前肢对"
+
+[node name="ForeOption" type="OptionButton" parent="Root/Panel/Content/Rows/ForeRow" groups=["assembly_slot_options"]]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+metadata/slot = "fore"
+
+[node name="HindRow" type="HBoxContainer" parent="Root/Panel/Content/Rows"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Root/Panel/Content/Rows/HindRow"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+text = "后肢对"
+
+[node name="HindOption" type="OptionButton" parent="Root/Panel/Content/Rows/HindRow" groups=["assembly_slot_options"]]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+metadata/slot = "hind"
+
+[node name="SkillHint" type="Label" parent="Root/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 2
+
+[node name="Presets" type="HBoxContainer" parent="Root/Panel/Content"]
+layout_mode = 2
+
+[node name="CatPresetButton" type="Button" parent="Root/Panel/Content/Presets"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全猫"
+metadata/species = "cat"
+
+[node name="EaglePresetButton" type="Button" parent="Root/Panel/Content/Presets"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全鹰"
+metadata/species = "eagle"
+
+[node name="RamPresetButton" type="Button" parent="Root/Panel/Content/Presets"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全公羊"
+metadata/species = "ram"
+
+[node name="CrabPresetButton" type="Button" parent="Root/Panel/Content/Presets"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全螃蟹"
+metadata/species = "crab"
+
+[node name="FrogPresetButton" type="Button" parent="Root/Panel/Content/Presets"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全青蛙"
+metadata/species = "frog"
+
+[node name="CloseButton" type="Button" parent="Root/Panel/Content"]
+layout_mode = 2
+text = "关闭  F6"

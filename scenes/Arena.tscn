@@ -1,68 +1,295 @@
-[gd_scene load_steps=7 format=3 uid="uid://heads_off_arena"]
+[gd_scene load_steps=30 format=3 uid="uid://heads_off_arena"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_platform"]
-size = Vector3(10, 0.5, 10)
+[ext_resource type="PackedScene" path="res://scenes/RevolutionSquareArt.tscn" id="1_square_art"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_platform"]
-size = Vector3(10, 0.5, 10)
+[sub_resource type="BoxShape3D" id="upper_shape"]
+size = Vector3(30, 1.7, 30)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_ramp"]
-size = Vector3(3, 0.35, 8)
+[sub_resource type="BoxMesh" id="upper_mesh"]
+size = Vector3(30, 1.7, 30)
 
-[sub_resource type="BoxMesh" id="BoxMesh_ramp"]
-size = Vector3(3, 0.35, 8)
+[sub_resource type="BoxShape3D" id="lower_shape"]
+size = Vector3(30, 0.5, 30)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall"]
-size = Vector3(1, 2, 18)
+[sub_resource type="BoxMesh" id="lower_mesh"]
+size = Vector3(30, 0.5, 30)
 
-[sub_resource type="BoxMesh" id="BoxMesh_wall"]
-size = Vector3(1, 2, 18)
+[sub_resource type="BoxShape3D" id="side_ramp_shape"]
+size = Vector3(3.6, 0.35, 7.1021)
+
+[sub_resource type="BoxMesh" id="side_ramp_mesh"]
+size = Vector3(3.6, 0.35, 7.1021)
+
+[sub_resource type="BoxShape3D" id="center_ramp_shape"]
+size = Vector3(4, 0.35, 4.176123)
+
+[sub_resource type="BoxMesh" id="center_ramp_mesh"]
+size = Vector3(4, 0.35, 4.176123)
+
+[sub_resource type="BoxShape3D" id="apron_shape"]
+size = Vector3(12, 0.5, 3.05)
+
+[sub_resource type="BoxMesh" id="apron_mesh"]
+size = Vector3(12, 0.5, 3.05)
+
+[sub_resource type="BoxShape3D" id="side_wall_shape"]
+size = Vector3(0.55, 54.35, 54)
+
+[sub_resource type="BoxMesh" id="side_wall_mesh"]
+size = Vector3(0.55, 6.6, 54)
+
+[sub_resource type="BoxShape3D" id="back_wall_shape"]
+size = Vector3(31.1, 54.35, 0.55)
+
+[sub_resource type="BoxMesh" id="back_wall_mesh"]
+size = Vector3(31.1, 6.6, 0.55)
+
+[sub_resource type="BoxShape3D" id="front_wall_shape"]
+size = Vector3(9.55, 54.35, 0.55)
+
+[sub_resource type="BoxMesh" id="front_wall_mesh"]
+size = Vector3(9.55, 6.6, 0.55)
+
+[sub_resource type="BoxShape3D" id="return_wall_shape"]
+size = Vector3(0.55, 54.35, 3)
+
+[sub_resource type="BoxMesh" id="return_wall_mesh"]
+size = Vector3(0.55, 6.6, 3)
+
+[sub_resource type="BoxShape3D" id="short_wall_shape"]
+size = Vector3(3.8, 1.8, 0.55)
+
+[sub_resource type="BoxMesh" id="short_wall_mesh"]
+size = Vector3(3.8, 1.8, 0.55)
+
+[sub_resource type="BoxMesh" id="contest_mesh"]
+size = Vector3(9, 0.02, 7)
+
+[sub_resource type="BoxMesh" id="edge_mesh"]
+size = Vector3(12, 0.025, 0.68)
+
+[sub_resource type="StandardMaterial3D" id="upper_mat"]
+albedo_color = Color(0.37, 0.42, 0.41, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="lower_mat"]
+albedo_color = Color(0.25, 0.33, 0.45, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="ramp_mat"]
+albedo_color = Color(0.64, 0.49, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="wall_mat"]
+albedo_color = Color(0.22, 0.26, 0.29, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="short_wall_mat"]
+albedo_color = Color(0.54, 0.39, 0.27, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="contest_mat"]
+albedo_color = Color(0.62, 0.55, 0.32, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="edge_mat"]
+albedo_color = Color(0.91, 0.23, 0.16, 1)
+roughness = 0.95
 
 [node name="Arena" type="Node3D"]
 
-[node name="CentralPlatform" type="StaticBody3D" parent="."]
-position = Vector3(0, 1.2, 0)
+[node name="RevolutionSquareArt" parent="." instance=ExtResource("1_square_art")]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPlatform"]
-shape = SubResource("BoxShape3D_platform")
+[node name="CentralPlatform" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.6, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPlatform" groups=["arena_floor"]]
+shape = SubResource("upper_shape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="CentralPlatform"]
-mesh = SubResource("BoxMesh_platform")
+visible = false
+material_override = SubResource("upper_mat")
+mesh = SubResource("upper_mesh")
 
 [node name="LowerPlatform" type="StaticBody3D" parent="."]
-position = Vector3(0, 0, 8)
+position = Vector3(0, 0, 24)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="LowerPlatform"]
-shape = SubResource("BoxShape3D_platform")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LowerPlatform" groups=["arena_floor"]]
+shape = SubResource("lower_shape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="LowerPlatform"]
-mesh = SubResource("BoxMesh_platform")
+visible = false
+material_override = SubResource("lower_mat")
+mesh = SubResource("lower_mesh")
 
 [node name="RampA" type="StaticBody3D" parent="."]
-position = Vector3(-3.25, 0.65, 4)
-rotation = Vector3(-0.22, 0, 0)
+position = Vector3(-10.5, 0.6775, 18.4704)
+rotation = Vector3(0.169778, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RampA"]
-shape = SubResource("BoxShape3D_ramp")
+shape = SubResource("side_ramp_shape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="RampA"]
-mesh = SubResource("BoxMesh_ramp")
+visible = false
+material_override = SubResource("ramp_mat")
+mesh = SubResource("side_ramp_mesh")
+
+[node name="RampCenter" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.68238, 16.94971)
+rotation = Vector3(0.2914568, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RampCenter"]
+shape = SubResource("center_ramp_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="RampCenter"]
+visible = false
+material_override = SubResource("ramp_mat")
+mesh = SubResource("center_ramp_mesh")
 
 [node name="RampB" type="StaticBody3D" parent="."]
-position = Vector3(3.25, 0.65, 4)
-rotation = Vector3(-0.22, 0, 0)
+position = Vector3(10.5, 0.6775, 18.4704)
+rotation = Vector3(0.169778, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RampB"]
-shape = SubResource("BoxShape3D_ramp")
+shape = SubResource("side_ramp_shape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="RampB"]
-mesh = SubResource("BoxMesh_ramp")
+visible = false
+material_override = SubResource("ramp_mat")
+mesh = SubResource("side_ramp_mesh")
+
+[node name="FrontApron" type="StaticBody3D" parent="."]
+position = Vector3(0, 0, 40.475)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FrontApron"]
+shape = SubResource("apron_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FrontApron"]
+visible = false
+material_override = SubResource("lower_mat")
+mesh = SubResource("apron_mesh")
+
+[node name="LeftWall" type="StaticBody3D" parent="."]
+position = Vector3(-15.275, 2.95, 12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeftWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("side_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LeftWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("side_wall_mesh")
+
+[node name="RightWall" type="StaticBody3D" parent="."]
+position = Vector3(15.275, 2.95, 12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RightWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("side_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="RightWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("side_wall_mesh")
+
+[node name="BackWall" type="StaticBody3D" parent="."]
+position = Vector3(0, 2.95, -15.275)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BackWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("back_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="BackWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("back_wall_mesh")
+
+[node name="FrontLeftWall" type="StaticBody3D" parent="."]
+position = Vector3(-10.775, 2.95, 39.275)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FrontLeftWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("front_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FrontLeftWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("front_wall_mesh")
+
+[node name="FrontRightWall" type="StaticBody3D" parent="."]
+position = Vector3(10.775, 2.95, 39.275)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FrontRightWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("front_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FrontRightWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("front_wall_mesh")
+
+[node name="ApronLeftWall" type="StaticBody3D" parent="."]
+position = Vector3(-6.275, 2.95, 40.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ApronLeftWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("return_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ApronLeftWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("return_wall_mesh")
+
+[node name="ApronRightWall" type="StaticBody3D" parent="."]
+position = Vector3(6.275, 2.95, 40.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ApronRightWall"]
+position = Vector3(0, 23.875, 0)
+shape = SubResource("return_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ApronRightWall"]
+visible = false
+material_override = SubResource("wall_mat")
+mesh = SubResource("return_wall_mesh")
+
+[node name="LeftShortWall" type="StaticBody3D" parent="."]
+position = Vector3(-6.1, 2.35, -7)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeftShortWall"]
+shape = SubResource("short_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LeftShortWall"]
+material_override = SubResource("short_wall_mat")
+mesh = SubResource("short_wall_mesh")
+
+[node name="RightShortWall" type="StaticBody3D" parent="."]
+position = Vector3(6.1, 2.35, -7)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RightShortWall"]
+shape = SubResource("short_wall_shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="RightShortWall"]
+material_override = SubResource("short_wall_mat")
+mesh = SubResource("short_wall_mesh")
+
+[node name="ContestZone" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(0, 1.453, 0)
+material_override = SubResource("contest_mat")
+mesh = SubResource("contest_mesh")
+
+[node name="OpenEdgeMark" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(0, 0.253, 41.66)
+material_override = SubResource("edge_mat")
+mesh = SubResource("edge_mesh")
 
 [node name="HeadDropPoint" type="Marker3D" parent="."]
 position = Vector3(0, 6, 0)
 
 [node name="PlayerSpawn" type="Marker3D" parent="."]
-position = Vector3(-3, 2, -3)
+position = Vector3(-1.5, 2, 3)
 
 [node name="BotSpawn" type="Marker3D" parent="."]
-position = Vector3(3, 2, -3)
+position = Vector3(1.5, 2, 3)

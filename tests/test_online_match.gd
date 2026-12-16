@@ -1,0 +1,170 @@
+extends SceneTree
+
+# Run via tools/test_online.py. The two sides share no simulation or filesystem flags.
+const Flow := preload("res://scripts/game/playtest_flow.gd")
+var net: Node
+var role: String
+var count: int
+var failed := false
+var impaired := false
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		push_error(role + ": " + label)
+		failed = true
+		quit(1)
+
+func _until(condition: Callable, label: String) -> void:
+	var deadline := Time.get_ticks_msec() + 20000
+	while not condition.call() and not failed:
+		if Time.get_ticks_msec() > deadline:
+			_check(false, "timeout " + label + " / " + net.status)
+			return
+		await process_frame
+
+func _click(label: String) -> void:
+	for button: Button in current_scene.find_children("*", "Button", true, false):
+		if button.text == label and button.is_visible_in_tree() and not button.disabled:
+			button.pressed.emit()
+			return
+	_check(false, "missing button " + label)
+
+func _run() -> void:
+	role = OS.get_cmdline_user_args()[0]
+	count = int(OS.get_cmdline_user_args()[1])
+	net = root.get_node("OnlineSession")
+	impaired = OS.get_cmdline_user_args().has("impaired") and role.begins_with("player")
+	if impaired:
+		net.lan.packet.disconnect(net._packet)
+		net.lan.packet.connect(_delayed_packet)
+	root.gui_disable_input = false
+	change_scene_to_file(Flow.MENU)
+	await scene_changed
+	_click("好友联机")
+	await _capture("online")
+	if role == "host":
+		_click("局域网建房")
+		print("ROOM READY")
+		await _until(func(): return net.seats.size() == count, "all seats")
+		await _capture("room")
+		if count == 4:
+			print("FULL ROOM")
+			await create_timer(2.5).timeout
+		_click("开始比赛")
+	else:
+		if role == "old":
+			net.build = "incompatible"
+		current_scene._address.text = "127.0.0.1"
+		_click("加入局域网房间")
+		if role in ["old", "full", "late"]:
+			await _until(func(): return net.phase == net.Phase.OFF, "rejection")
+			_check(net.status.contains({"old":"版本", "full":"已满", "late":"已经开始"}[role]), net.status)
+			_pass()
+			return
+		await _until(func(): return net.seat > 0, "assigned")
+		if role == "rotation":
+			_check(net.seat == 3 and net.round_id == 2, "fifth player did not take the vacant seat")
+			await _until(func(): return net.phase == net.Phase.OFF, "host departure")
+			_pass()
+			return
+	var original_seat: int = net.seat
+	var room: String = net.session_id
+	for number in [1, 2]:
+		await _until(func(): return net.phase == net.Phase.PLAYING and net.round_id == number, "start")
+		var game: Node = net.game
+		var players: Node = game.local_players
+		var clock: MatchController = game.match_controller
+		var events := []
+		game.king_head.worn.connect(func(id): events.append("wear " + id))
+		game.king_head.loosened.connect(func(id): events.append("drop " + id))
+		game.king_head.reset_to_center.connect(func(): events.append("reset"))
+		_check(room == net.session_id and original_seat == net.seat, "room or seat changed")
+		_check(players.members.size() == 1 and players._viewports.is_empty(), "split view")
+		_check(root.get_camera_3d() == players._camera_for(game.actors[net.seat]), "wrong camera")
+		_check(game.player == game.actors[net.seat] and not game.player.is_bot, "wrong actor")
+		_check(clock.team_scores == {"coral":0, "teal":0} and clock.match_time_remaining > 175, "round reset")
+		var picks := game.get_node("PartPicks")
+		await _until(func(): return picks.panel._entries.size() == 1, "offer")
+		var card: Dictionary = picks.panel._entries[0].cards[0]
+		picks.panel.chosen.emit(game.player.participant_id, 0)
+		picks.panel.chosen.emit(game.player.participant_id, 0)
+		await _until(func(): return game.player.get_node("Loadout").get_part(card.limbs + "_left") == card.species, "equipment")
+		if role == "host":
+			if number == 1:
+				print("PLAYING NOW")
+				await _until(func(): return game.actors[1].desired_direction.length() > 0.5, "remote movement")
+				_check(game.player.desired_direction == Vector3.ZERO, "moved the host")
+				game.actors[1].abilities.state.add_energy(100, {"head":"cat"})
+				_check(game.actors[1].has_meta(&"ultra_wheel_spinning") and not game.hud.has_node("Root/UltraWheel_bot_1"), "remote wheel on host")
+			if number == 2 and count == 4:
+				await _until(func(): return net.seats.size() == 3, "dropout")
+				_check(game.actors[3].is_bot and game.get_node("SecondEnemyBrain").can_process(), "BOT takeover")
+			await create_timer(1.6 if number == 1 else 0.6).timeout
+			_check(picks.pending.is_empty(), "picks pending")
+			var wearer: CharacterActor = game.actors[1]
+			game.king_head.attach_to_carrier(wearer.participant_id, wearer)
+			clock.advance_match_time(3.0)
+			await create_timer(0.45).timeout
+			game.king_head.detach_from_carrier(Vector3.ZERO)
+			await create_timer(0.35).timeout
+			game.king_head.reset_to_drop()
+			game.king_head.attach_to_carrier(wearer.participant_id, wearer)
+			clock.advance_match_time(95.0)
+		else:
+			if number == 2 and net.seat == 3:
+				net.leave()
+				await scene_changed
+				_pass()
+				return
+			if net.seat == 1 and number == 1:
+				Input.action_press("move_forward")
+				await create_timer(0.38).timeout
+				Input.action_release("move_forward")
+				await _until(func(): return game.hud.has_node("Root/UltraWheel_bot_1"), "private wheel")
+			await _until(func(): return not events.is_empty(), "wear")
+			await _capture("match%d" % number)
+		await _until(func(): return net.phase == net.Phase.RESULT, "finish")
+		_check(events == ["wear bot_1", "drop bot_1", "reset", "wear bot_1"], "unexpected crown sequence " + str(events))
+		_check(game._stage_result.winners == ["teal"] and clock.team_scores.teal == 90 and game.hud.result_shade.visible, "wrong result")
+		if impaired:
+			_check(net._missed > 0, "no lost packets detected")
+			print("IMPAIRED missing=", net._missed, " total=", net._snapshot)
+		await process_frame
+		if role == "host":
+			await create_timer(1.8).timeout
+			await _capture("result%d" % number)
+			_click("同房再战" if number == 1 else "返回房间")
+	await _until(func(): return net.phase == net.Phase.ROOM and current_scene != null and current_scene.scene_file_path == Flow.MENU, "return to room")
+	_check(current_scene._online.visible, "missing lobby")
+	if role == "host":
+		if count == 4:
+			print("VACANCY")
+			await _until(func(): return net.seats.size() == 4, "fifth player rotation")
+		await create_timer(0.65).timeout
+		_click("解散房间")
+	else:
+		await _until(func(): return net.phase == net.Phase.OFF, "host departure")
+		_check(net.status.contains("房主"), "no disconnect message")
+	_pass()
+
+func _delayed_packet(peer: int, data: PackedByteArray) -> void:
+	var message: Array = net.Wire.read_message(data)
+	if message[0] == "state" and message[2] % 4 == 0:
+		return
+	await create_timer(0.08).timeout
+	net._packet(peer, data)
+
+func _capture(tag: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://artifacts/steam-playtest-2026.12.15/%s-%s.png" % [role, tag])
+
+func _pass() -> void:
+	if not failed:
+		print("ONLINE PASS ", role)
+		quit(0)
