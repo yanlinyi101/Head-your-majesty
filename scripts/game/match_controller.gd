@@ -19,6 +19,8 @@ const PART_PICK_SECONDS := 60.0
 var event_log: Node = null
 var scores: Dictionary = {}
 var team_scores: Dictionary = {}
+var hits: Dictionary = {}
+var blocks: Dictionary = {}
 var participant_teams: Dictionary = {}
 var team_mode := false
 var current_carrier_id := ""
@@ -196,21 +198,37 @@ func _award_points(participant_id: String, points: float) -> void:
 	var whole_points := floori(total + SCORE_EPSILON)
 	if whole_points > 0:
 		_point_accumulators[participant_id] = maxf(0.0, total - float(whole_points))
-		scores[participant_id] = int(scores.get(participant_id, 0)) + whole_points
-		score_changed.emit(participant_id, scores[participant_id])
+		_credit_player(participant_id, whole_points)
 	_refresh_team_scores()
 
-func award_bowling_pin(defending_team: String) -> void:
+func _credit_player(participant_id: String, points: int) -> void:
+	scores[participant_id] = int(scores.get(participant_id, 0)) + points
+	score_changed.emit(participant_id, scores[participant_id])
+
+func record_contact(attacker: String, defender: String, blocked: bool) -> void:
+	if _finished or not team_mode or participant_teams[attacker] == participant_teams[defender]:
+		return
+	if blocked:
+		blocks[defender] = int(blocks.get(defender, 0)) + 1
+	else:
+		hits[attacker] = int(hits.get(attacker, 0)) + 1
+
+func award_bowling_pin(defending_team: String, striker_id := "") -> void:
 	if match_mode != "bowling" or _finished or not team_scores.has(defending_team):
 		return
 	var scoring_team := "teal" if defending_team == "coral" else "coral"
+	if participant_teams.get(striker_id) == scoring_team:
+		_credit_player(striker_id, 1)
 	team_scores[scoring_team] += 1
 	team_score_changed.emit(scoring_team, team_scores[scoring_team])
 	_record("bowling_pin", {"defending_team": defending_team, "scoring_team": scoring_team, "score": team_scores[scoring_team]})
 
-func award_objective_points(team: String, points: int) -> void:
+func award_objective_points(team: String, points: int, contributions: Dictionary = {}) -> void:
 	if match_mode not in ["photo", "delivery"] or _finished or points <= 0 or not team_scores.has(team):
 		return
+	for id: String in contributions:
+		if contributions[id] > 0 and participant_teams.get(id) == team:
+			_credit_player(id, contributions[id])
 	team_scores[team] += points
 	team_score_changed.emit(team, team_scores[team])
 	_record(match_mode, {"team": team, "points": points, "score": team_scores[team]})
@@ -252,6 +270,9 @@ func _target_team_id() -> String:
 
 func _build_result() -> Dictionary:
 	_refresh_team_scores()
+	var contributions := {}
+	for id in scores:
+		contributions[id] = float(scores[id]) + float(_point_accumulators[id])
 	var highest := -1
 	var winners: Array[String] = []
 	var result_scores := team_scores if team_mode else scores
@@ -270,6 +291,9 @@ func _build_result() -> Dictionary:
 		"winners": winners,
 		"is_tie": winners.size() > 1,
 		"scores": scores.duplicate(true),
+		"contributions": contributions,
+		"hits": hits.duplicate(),
+		"blocks": blocks.duplicate(),
 		"team_scores": team_scores.duplicate(true)
 	}
 

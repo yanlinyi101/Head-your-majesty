@@ -1,6 +1,7 @@
 extends SceneTree
 
 const TEAM := preload("res://scenes/TeamMain.tscn")
+const TV := preload("res://scripts/ui/tv_graphics.gd")
 var failures: Array[String] = []
 
 func _initialize() -> void:
@@ -9,6 +10,8 @@ func _initialize() -> void:
 func _run() -> void:
 	var game := TEAM.instantiate()
 	root.add_child(game)
+	# The first input step unlocks hands after the starting loadout is equipped.
+	await physics_frame
 	await process_frame
 	var viewer: CharacterActor = game.player
 	var first: CharacterActor = game.bot
@@ -48,6 +51,25 @@ func _run() -> void:
 	overlay._process(1.1)
 	viewer.remove_meta(&"ultra_wheel_visible")
 	_check(is_zero_approx(overlay._pulse_left), "A normal wheel dismissal must not trigger a second pulse")
+	for species in TV.NAMES:
+		var effect := TV.ultra_effect(viewer, species)
+		_check(not effect.is_empty() and TV.font().get_string_size(effect, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 128,
+			"Short effect must fit beside the opponent timer: " + species)
+	var state: UltraState = viewer.abilities.state
+	state.stored_species = "frog"
+	_check(viewer.request_ultra() and overlay._pulse_left > 0.0, "Releasing an Ultra must pulse the personal card.")
+	_check(TV.ultra_effect(viewer, "frog", true) == "弹舌拉头×2", "Show two pulls on activation.")
+	_check(viewer.request_head_grab(), "The first tongue pull must be available.")
+	_check(TV.ultra_effect(viewer, "frog", true) == "弹舌拉头×1", "The card follows actual remaining pulls.")
+	_check(viewer.request_head_grab(), "The second tongue pull must be available.")
+	_check(TV.ultra_effect(viewer, "frog", true) == "弹舌用尽" and TV.ultra_effect(viewer, "frog") == "弹舌拉头×2",
+		"A fresh draw cannot inherit the spent charges of a running effect.")
+	state.end_active_effect()
+	state.stored_species = "eagle"
+	_check(viewer.request_ultra() and TV.ultra_effect(viewer, "eagle", true) == "飞行抓冠×1", "Show the eagle's single crown grab.")
+	state.try_eagle_grab(false, false, false)
+	_check(TV.ultra_effect(viewer, "eagle", true) == "自由飞行", "A miss uses up the grab but leaves flight available.")
+	state.end_active_effect()
 	first.abilities.state.end_active_effect()
 	first.abilities.ram_crab.reset()
 	game.local_players.join_device(10)
@@ -92,6 +114,7 @@ func _run() -> void:
 		root.add_child(prelim)
 		await process_frame
 		_check(prelim.hud.get_node("Root/BroadcastScore").get("target") == "", scene + " should never display the crown target")
+		_check(TV.ultra_effect(prelim.player, "eagle") == "自由飞行", scene + " should not promise a crown grab.")
 		prelim.free()
 	OS.delay_msec(400)
 	await process_frame

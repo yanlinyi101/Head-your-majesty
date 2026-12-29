@@ -63,7 +63,7 @@ func _layout_offers() -> void:
 		var seat := int(entry.player_number) - 1
 		var cell := Vector2(_root.size.x / 2, (_root.size.y - strip_height) / (2 if entry.total_players > 2 else 1))
 		var scale := TV.scale_for(cell)
-		var left := 165 * scale
+		var left := (TVPlayer.TEAM_BADGE_WIDTH + 41) * scale
 		var available := cell.x - left - (TVPlayer.PERSONAL_SIZE.x + 56) * scale
 		if available < panel.size.x * 0.48:
 			# Small split views have space beside the opposing Ultra at the top.

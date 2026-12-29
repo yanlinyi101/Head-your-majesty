@@ -1,60 +1,15 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/TeamMain.tscn" id="1_team"]
 [ext_resource type="Script" path="res://scripts/game/head_delivery.gd" id="2_delivery"]
-
-[sub_resource type="CylinderMesh" id="PedestalMesh"]
-top_radius = 0.82
-bottom_radius = 0.95
-height = 0.5
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="TorsoMesh"]
-top_radius = 0.48
-bottom_radius = 0.66
-height = 1.2
-radial_segments = 20
-
-[sub_resource type="SphereMesh" id="ShoulderMesh"]
-radius = 0.58
-height = 0.55
-radial_segments = 20
-rings = 10
-
-[sub_resource type="CylinderMesh" id="NeckMesh"]
-top_radius = 0.3
-bottom_radius = 0.38
-height = 0.34
-radial_segments = 20
-
-[sub_resource type="CylinderMesh" id="MedalMesh"]
-top_radius = 0.12
-bottom_radius = 0.12
-height = 0.045
-radial_segments = 16
-
-[sub_resource type="BoxMesh" id="SashMesh"]
-size = Vector3(0.09, 0.95, 0.055)
-
-[sub_resource type="BoxMesh" id="CollarMesh"]
-size = Vector3(0.72, 0.12, 0.52)
+[ext_resource type="ArrayMesh" path="res://assets/environment/revolution-square/props/royal-bust.res" id="3_bust"]
 
 [sub_resource type="BoxShape3D" id="StatueShape"]
 size = Vector3(1.55, 2.15, 1.2)
 
-[sub_resource type="StandardMaterial3D" id="StoneMaterial"]
-albedo_color = Color(0.78, 0.8, 0.76, 1)
-roughness = 0.7
-
-[sub_resource type="StandardMaterial3D" id="BronzeMaterial"]
-albedo_color = Color(0.34, 0.22, 0.09, 1)
-metallic = 0.58
-roughness = 0.3
-
 [sub_resource type="StandardMaterial3D" id="GoldMaterial"]
-albedo_color = Color(0.88, 0.56, 0.12, 1)
-metallic = 0.75
-roughness = 0.22
+shading_mode = 0
+albedo_color = Color(1, 0.82, 0.29, 1)
 
 [sub_resource type="TorusMesh" id="CounterRing"]
 inner_radius = 1.83
@@ -114,43 +69,8 @@ mesh = SubResource("CounterRing")
 position = Vector3(0, 1.08, 0)
 shape = SubResource("StatueShape")
 
-[node name="Pedestal" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 0.25, 0)
-mesh = SubResource("PedestalMesh")
-material_override = SubResource("BronzeMaterial")
-
-[node name="Torso" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 0.98, 0)
-mesh = SubResource("TorsoMesh")
-material_override = SubResource("StoneMaterial")
-
-[node name="Shoulders" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 1.56, 0)
-scale = Vector3(1.25, 0.72, 0.86)
-mesh = SubResource("ShoulderMesh")
-material_override = SubResource("StoneMaterial")
-
-[node name="Collar" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 1.64, 0)
-mesh = SubResource("CollarMesh")
-material_override = SubResource("BronzeMaterial")
-
-[node name="Neck" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 1.82, 0)
-mesh = SubResource("NeckMesh")
-material_override = SubResource("StoneMaterial")
-
-[node name="Sash" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(-0.23, 1.05, -0.53)
-rotation = Vector3(0, 0, -0.42)
-mesh = SubResource("SashMesh")
-material_override = SubResource("GoldMaterial")
-
-[node name="Medal" type="MeshInstance3D" parent="RoundObjective/Statue"]
-position = Vector3(0, 1.27, -0.61)
-rotation = Vector3(1.5708, 0, 0)
-mesh = SubResource("MedalMesh")
-material_override = SubResource("GoldMaterial")
+[node name="RoyalBust" type="MeshInstance3D" parent="RoundObjective/Statue"]
+mesh = ExtResource("3_bust")
 
 [node name="InstalledHead" type="MeshInstance3D" parent="RoundObjective"]
 position = Vector3(0, 1.8, 0)

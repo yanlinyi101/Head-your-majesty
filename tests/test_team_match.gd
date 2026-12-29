@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_legacy_mode_ignores_hand_contact()
 	await _test_allied_lunge_protection_and_enemy_knockoff()
 	await _test_natural_round_finish()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("TEAM MATCH TESTS PASSED")
 		quit(0)

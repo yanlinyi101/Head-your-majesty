@@ -21,6 +21,9 @@ var _quick_start: Button
 var _first_stage: String
 var _route: Label
 var _launch: Button
+var _team_size := Flow.DEFAULT_TEAM_SIZE
+var _local_sizes: HBoxContainer
+var _join_hint: Label
 var _seat_labels: Array[Label] = []
 var _devices: Array[int] = []
 var _leaving := false
@@ -114,9 +117,9 @@ func _show_online() -> void:
 	_online.add_theme_constant_override("separation", 9)
 	_label(_online, "O N L I N E    ·    " + _session.build, 14, GOLD)
 	_label(_online, "好友联机", 40, CREAM)
-	_label(_online, "快速抢头   ·   2 对 2   ·   空位由电脑补齐", 16, CREAM)
 	var focus: Button
 	if _session.phase == _session.Phase.OFF:
+		_label(_online, "快速抢头   ·   1v1 / 2v2 / 3v3", 16, CREAM)
 		var steam_ready: bool = _session.steam.available()
 		_label(_online, "接受好友邀请后即可加入" if steam_ready else "Steam 未连接，请从 Steam 库启动测试版", 15, GOLD)
 		var create := _button(_online, "Steam 创建私密房间", _session.connect_room.bind(true, true))
@@ -138,7 +141,11 @@ func _show_online() -> void:
 		if streaming:
 			room = "封闭串流试玩" + ("   ·   房主观战" if _session.spectating else "")
 		_label(_online, room + "   ·   " + _session.session_id, 16, GOLD)
-		for i in 4:
+		if _session.hosting:
+			_team_size_row(_online, _session.team_size)
+		else:
+			_label(_online, "快速抢头   ·   %dv%d   ·   空位由电脑补齐" % [_session.team_size, _session.team_size], 16, CREAM)
+		for i in _session.team_size * 2:
 			var owner_name := "电脑"
 			if _session.seats.has(i):
 				owner_name = "串流席位" if streaming else "在线"
@@ -194,14 +201,46 @@ func _build_lobby() -> void:
 	_label(_lobby, "L O C A L    P A R T Y", 14, GOLD)
 	_label(_lobby, "赛前准备", 40, CREAM)
 	_route = _label(_lobby, "", 17, CREAM)
-	_space(_lobby, 4)
-	for i in 4:
+	_local_sizes = _team_size_row(_lobby, _team_size)
+	for i in Flow.MAX_TEAM_SIZE * 2:
 		_seat_labels.append(_label(_lobby, "", 17, CREAM))
-	_label(_lobby, "手柄按 Start 加入  ·  横握 Joy-Con 按 − / +", 15, CREAM)
+	_join_hint = _label(_lobby, "", 15, CREAM)
 	_space(_lobby, 4)
 	_launch = _button(_lobby, "开赛", _start_match)
 	_button(_lobby, "返回", _show_home)
 	_label(_lobby, "比赛中按 Esc 暂停", 14, CREAM)
+
+func _team_size_row(parent: VBoxContainer, selected: int) -> HBoxContainer:
+	var online := parent == _online
+	_label(parent, "玩法设置   ·   空位由电脑补齐", 14, GOLD)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	parent.add_child(row)
+	var group := ButtonGroup.new()
+	var active := get_theme_stylebox("normal", "Button").duplicate() as StyleBoxFlat
+	active.bg_color = GOLD
+	for count in range(1, Flow.MAX_TEAM_SIZE + 1):
+		var button := _button(row, "%dv%d" % [count, count], _select_team_size.bind(count, online))
+		button.custom_minimum_size = Vector2(85, 39)
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = count == selected
+		button.disabled = online and not _session.can_set_team_size(count)
+		if button.disabled:
+			button.tooltip_text = "已有玩家或预留席位超出这个模式的容量"
+		button.add_theme_stylebox_override("pressed", active)
+		button.add_theme_stylebox_override("hover_pressed", active)
+		button.add_theme_color_override("font_pressed_color", Color("18202c"))
+		button.add_theme_color_override("font_hover_pressed_color", Color("18202c"))
+	return row
+
+func _select_team_size(count: int, online: bool) -> void:
+	if online:
+		_session.set_team_size(count)
+	elif _devices.size() < count * 2:
+		_team_size = count
+		_update_seats()
+		_place_sheet.call_deferred()
 
 func _label(parent: Control, value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -218,6 +257,8 @@ func _button(parent: Control, title: String, action: Callable) -> Button:
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.add_theme_font_size_override("font_size", 19)
 	parent.add_child(button)
+	if action != get_tree().quit:
+		button.button_down.connect($ButtonClick.play)
 	button.pressed.connect(action)
 	return button
 
@@ -254,9 +295,23 @@ func _show_lobby(first_stage: String) -> void:
 	_place_sheet.call_deferred()
 
 func _update_seats() -> void:
-	var ally_seat := 2 if _devices.is_empty() else 1
+	var limit := mini(LobbyPlayers.LOCAL_PLAYER_LIMIT, _team_size * 2)
+	_join_hint.text = "手柄按 Start 加入  ·  横握 Joy-Con 按 − / +"
+	if _devices.size() + 1 == limit:
+		_join_hint.text = "本地席位已满   ·   %d 人分屏" % limit
+	elif _team_size * 2 > limit:
+		_join_hint.text = "手柄按 Start 加入   ·   本地最多 %d 人分屏" % limit
+	for button: Button in _local_sizes.get_children():
+		var count := button.get_index() + 1
+		button.disabled = _devices.size() >= count * 2
+		button.tooltip_text = "已加入的玩家超过这个模式的容量" if button.disabled else ""
+		button.button_pressed = count == _team_size
 	for i in _seat_labels.size():
-		var is_coral := i == 0 or i == ally_seat
+		_seat_labels[i].visible = i < _team_size * 2
+		# Local players appear first. A guest takes the first ally unless this is a duel.
+		var is_coral := i % 2 == 0
+		if _team_size > 1 and not _devices.is_empty() and i in [1, 2]:
+			is_coral = i == 1
 		var owner_name := "键鼠" if i == 0 else "电脑"
 		if i > 0 and i <= _devices.size():
 			owner_name = "手柄 %d" % (_devices[i - 1] + 1)
@@ -283,8 +338,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		var join: bool = event.button_index == JOY_BUTTON_START or (event.button_index == JOY_BUTTON_BACK and Bindings.profile_for(event.device) == "joycon")
 		if join:
-			if not _devices.has(event.device) and _devices.size() < 3:
+			if not _devices.has(event.device) and _devices.size() + 1 < mini(LobbyPlayers.LOCAL_PLAYER_LIMIT, _team_size * 2):
 				_devices.append(event.device)
+				$SeatJoin.pitch_scale = 0.9 + 0.1 * _devices.size()
+				$SeatJoin.play()
 				_update_seats()
 			get_viewport().set_input_as_handled()
 			return
@@ -307,8 +364,9 @@ func _open_feedback() -> void:
 func _start_match() -> void:
 	var seats: Array[Dictionary] = []
 	for i in _devices.size():
-		seats.append({"device": _devices[i], "actor": NodePath(LobbyPlayers.BOT_JOIN_ORDER[i])})
-	get_tree().set_meta(Flow.HANDOFF, {"winners": {}, "seats": seats})
+		var actor: String = "Bot" if _team_size == 1 else LobbyPlayers.BOT_JOIN_ORDER[i]
+		seats.append({"device": _devices[i], "actor": NodePath(actor)})
+	get_tree().set_meta(Flow.HANDOFF, {"winners": {}, "seats": seats, "team_size": _team_size})
 	_enter(Flow.SCENES[_first_stage])
 
 func _enter(path: String) -> void:

@@ -17,6 +17,7 @@ var _verb := Label.new()
 var _tags: Array[Dictionary] = []
 var _idle := 0.0
 var _shown := 0.0
+var _ultra_hint_left := SHOW_SECONDS
 var _next_prompt := IDLE_DELAY
 var _probe_in := 0.0
 var _last_position := Vector3.ZERO
@@ -143,6 +144,9 @@ func _physics_process(delta: float) -> void:
 	_last_position = _actor.global_position
 	_last_held = held
 	_last_raised = raised
+	var state: UltraState = _actor.abilities.state
+	if state.stored_species.is_empty() or _actor.has_meta(&"ultra_wheel_spinning") or state.crowned:
+		_ultra_hint_left = SHOW_SECONDS
 	var priority := _priority_hint(held)
 	if not _actor.can_act():
 		_restart_idle()
@@ -152,11 +156,20 @@ func _physics_process(delta: float) -> void:
 	elif _actor.has_meta(&"ultra_wheel_spinning"):
 		_restart_idle()
 	else:
-		var state: UltraState = _actor.abilities.state
-		if state.stored_species != "" and state.active_species == "" and not state.crowned:
-			_set_hint(["ultra", "释放" + str(TV.NAMES[state.stored_species])])
+		if state.stored_species != "" and state.active_species == "" and not state.crowned and _ultra_hint_left > 0.0:
+			_ultra_hint_left -= delta
+			if _ultra_hint_left > 0.0:
+				_set_hint(["ultra", TV.ultra_effect(_actor, state.stored_species)])
+			else:
+				_restart_idle()
 		elif state.active_species == "cat":
 			_set_hint(_sprint_hint())
+		elif state.active_species == "frog" and _actor.abilities.frog.tongue_uses_remaining > 0 and _actor.abilities.frog._free_hand() != null:
+			_set_hint(["talon_grab", "拉头×%d" % _actor.abilities.frog.tongue_uses_remaining])
+		elif (state.active_species == "eagle" and not state.eagle_grab_chance_used and _game.match_controller.match_mode == "crown"
+				and not _actor._both_hands_occupied() and not is_instance_valid(_actor.abilities.head_abilities.held_head)
+				and _actor.abilities.head_abilities._can_ultra_target(_game.king_head)):
+			_set_hint(["talon_grab", "抓冠"])
 		elif progressing or not _actor.is_on_floor() or state.active_species != "":
 			_restart_idle()
 		else:

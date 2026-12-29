@@ -4,7 +4,8 @@ const ID_SHADER := preload("res://shaders/photo_part_id.gdshader")
 const SLOTS := CharacterLoadout.SLOTS
 # Avoid near-black sRGB rounding on the Compatibility renderer.
 const FIRST_INK := 60
-const INK_STEP := 10
+# Keep all 30 part IDs in the red byte, with room for sRGB rounding.
+const INK_STEP := 6
 
 var _camera: Camera3D
 var _inks := {}

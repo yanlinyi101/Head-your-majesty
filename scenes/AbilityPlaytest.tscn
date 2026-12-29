@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/AbilityTestArena.tscn" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/Character.tscn" id="2_character"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/AssemblyPanel.tscn" id="7_assembly"]
 [ext_resource type="Script" path="res://scripts/game/ability_playtest.gd" id="8_practice"]
 [ext_resource type="Script" path="res://scripts/game/rune_spawner.gd" id="9_rune_spawner"]
+[ext_resource type="Script" path="res://scripts/game/match_audio.gd" id="10_audio"]
 
 [node name="AbilityPlaytest" type="Node3D"]
 script = ExtResource("8_practice")
@@ -52,3 +53,6 @@ actor_path = NodePath("../Player")
 [node name="RuneSpawner" type="Node3D" parent="."]
 script = ExtResource("9_rune_spawner")
 spawn_positions = Array[Vector3]([Vector3(-5, 0.65, 2), Vector3(0, 0.65, -1), Vector3(12, 0.65, 8)])
+
+[node name="MatchAudio" type="Node" parent="."]
+script = ExtResource("10_audio")

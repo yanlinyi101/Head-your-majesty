@@ -6,7 +6,6 @@ const TV := preload("res://scripts/ui/tv_graphics.gd")
 const CLICK := preload("res://assets/audio/actions/wheel-click.wav")
 const CHIME := preload("res://assets/audio/actions/wheel-land.wav")
 const TITLES := TV.NAMES
-const DETAILS := {"eagle": "空中飞行", "ram": "直线冲锋", "crab": "双钳抓投", "frog": "两次弹舌"}
 const SECTOR_COLORS := {"cat": Color("#d4dfef"), "eagle": Color("#98b2da"), "ram": Color("#c1b5d2"),
 	"crab": Color("#d4dfef"), "frog": Color("#91bdc8")}
 const BOX := Vector2(438, 214)
@@ -158,10 +157,9 @@ func _draw() -> void:
 	if _landed:
 		if _winner == "cat":
 			var gain := roundi(100.0 * (_actor.abilities.CAT_SPEED_MULTIPLIER - 1.0))
-			TV.text(self, Rect2(231, 138, 37, 28), "移速", 16, TV.LIME)
-			TV.text(self, Rect2(268, 138, 84, 28), "+%d%%" % gain, 19, TV.LIME, HORIZONTAL_ALIGNMENT_LEFT, true)
+			TV.text(self, Rect2(231, 136, 198, 33), "移速+%d%% · 二段跳" % gain, 20, TV.LIME)
 		else:
-			TV.text(self, Rect2(231, 138, 195, 28), DETAILS[_winner], 16, TV.LIME)
+			TV.text(self, Rect2(231, 136, 198, 33), TV.ultra_effect(_actor, _winner), 24, TV.LIME)
 	draw_circle(HUB + Vector2(0, 3), 107, Color("#12182c50"), true, -1, true)
 	draw_circle(HUB, 107, TV.WHITE, true, -1, true)
 	draw_circle(HUB, 105, TV.INK, true, -1, true)

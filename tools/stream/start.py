@@ -70,7 +70,7 @@ class Games:
 async def run(args, test=None):
     nvenc(8)  # Fail before launching any game process if the encoder is unavailable.
     first = 2 if args.play else 1
-    room = Room(range(first, first + args.players), args.port, args.minutes)
+    room = Room(range(first, first + args.players), args.port, args.minutes, getattr(args, "direct", False))
     games = Games()
     runner = web.AppRunner(room.application(), access_log=None)
     await runner.setup()
@@ -100,11 +100,22 @@ async def run(args, test=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--players", choices=range(1, 5), type=int, default=4, help="浏览器席位数")
+    parser.add_argument("--players", choices=range(1, 5), type=int, help="浏览器席位数")
+    parser.add_argument("--direct", action="store_true", help="玩家用本地播放器交换请求码和回复码")
     parser.add_argument("--play", action="store_true", help="房主使用本机键鼠参加，占用 P1")
     parser.add_argument("--minutes", type=int, default=120, choices=range(1, 481), metavar="1-480")
     parser.add_argument("--port", type=int, default=8787)
     options = parser.parse_args()
+    if options.direct and options.players is None:
+        print("私有直连 · 仅接受可信玩家。双方将通过 Cloudflare STUN 查询网络地址，并向彼此透露连接地址。")
+        options.play = options.play or input("房主参加对战？输入 Y 参战，直接回车观战  ").strip().lower() == "y"
+        limit = 3 if options.play else 4
+        while True:
+            count = input(f"受邀玩家人数 1–{limit}，直接回车选 1 人  ").strip() or "1"
+            if count in [str(i) for i in range(1, limit + 1)]:
+                options.players = int(count)
+                break
+    options.players = options.players or 4
     if options.play and options.players > 3:
         parser.error("房主参战时最多可再开 3 个浏览器席位")
     options.auto = False

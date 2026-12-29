@@ -22,7 +22,7 @@ func host(loopback_only := false) -> void:
 	_net = ENetMultiplayerPeer.new()
 	if loopback_only:
 		_net.set_bind_ip("127.0.0.1")
-	# Allow a handshake beyond capacity so a fifth player gets a useful rejection.
+	# Allow a handshake beyond capacity so excess players get a useful rejection.
 	if _net.create_server(PORT, 8) != OK:
 		failed.emit("建房失败，请确认 UDP 27615 端口未被占用")
 		return

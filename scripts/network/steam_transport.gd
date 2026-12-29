@@ -9,6 +9,7 @@ signal packet(peer: int, data: PackedByteArray)
 signal failed(reason: String)
 
 const LOBBY_PRIVATE := 0
+const Flow := preload("res://scripts/game/playtest_flow.gd")
 const RELIABLE_NO_NAGLE := 9
 const UNRELIABLE_NO_NAGLE := 1
 const SUCCESS := 1
@@ -77,7 +78,7 @@ func host() -> void:
 		return
 	_creating = true
 	_hosting = true
-	_steam.createLobby(LOBBY_PRIVATE, 4)
+	_steam.createLobby(LOBBY_PRIVATE, Flow.DEFAULT_TEAM_SIZE * 2)
 
 func join_invite() -> void:
 	if not available():
@@ -98,6 +99,9 @@ func invite_friends() -> bool:
 func set_joinable(enabled: bool) -> void:
 	if _hosting and _lobby != 0:
 		_steam.setLobbyJoinable(_lobby, enabled)
+
+func set_member_limit(count: int) -> bool:
+	return _hosting and _lobby != 0 and _steam.setLobbyMemberLimit(_lobby, count)
 
 func _on_created(result: int, lobby: int) -> void:
 	_creating = false
@@ -156,7 +160,7 @@ func _on_request(user: int) -> void:
 	if _peers.values().has(user):
 		_steam.acceptSessionWithUser(user)
 	elif _hosting and _lobby != 0 and not _pending.has(user):
-		if _pending.size() == 4:
+		if _pending.size() == Flow.MAX_TEAM_SIZE * 2:
 			_pending.pop_front()
 		_pending.append(user)
 

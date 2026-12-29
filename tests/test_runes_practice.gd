@@ -26,6 +26,8 @@ func _test_rune_collection_rejections_and_energy(errors: Array[String]) -> void:
 	player.get_node("Loadout").set_part("head", "cat")
 	player.set_physics_process(false)
 	var spawner = main.get_node("RuneSpawner")
+	var cues: Array[StringName] = []
+	main.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
 	var runes: Array = spawner.get_active_runes()
 	if runes.size() != 1:
 		errors.append("Team mode should spawn one initial energy rune.")
@@ -38,6 +40,8 @@ func _test_rune_collection_rejections_and_energy(errors: Array[String]) -> void:
 		await physics_frame
 	if not is_equal_approx(player.get_ultra_energy(), 30.0) or is_instance_valid(rune):
 		errors.append("A collected rune should add 30 energy through the actor API and be consumed.")
+	if cues.count(&"rune") != 1:
+		errors.append("One successful rune pickup should chime once.")
 	var crowned_rune = RuneScript.new()
 	crowned_rune.energy_amount = 30.0
 	main.add_child(crowned_rune)
@@ -107,6 +111,12 @@ func _test_practice_and_f7_f5_switches(errors: Array[String]) -> void:
 	if practice.get_node("HUD/%TimerLabel").text != "练习场" or practice.get_node("HUD").ability_card == null:
 		errors.append("Practice HUD should show its mode and the compact ability display.")
 	var player = practice.get_node("Player")
+	var cues: Array[StringName] = []
+	practice.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
+	player.abilities.state.stored_species = "cat"
+	if not player.request_ultra() or player.request_ultra() or cues.count(&"ultra") != 1:
+		errors.append("Practice should sound exactly one accepted Ultra release.")
+	player.abilities.state.end_active_effect()
 	player.add_rune_energy(30.0)
 	var old_practice_id := practice.get_instance_id()
 	_send_key(KEY_F5, true)

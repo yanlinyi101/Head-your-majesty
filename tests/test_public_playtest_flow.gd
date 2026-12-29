@@ -26,9 +26,11 @@ func _run() -> void:
 	tour.grab_focus()
 	_pad(3, JOY_BUTTON_A)
 	_check(menu._lobby.visible, "controller opens the lobby")
+	_check(menu.get_node("ButtonClick").playing, "Controller press gives menu audio feedback")
 	_check(menu._seat_labels[1].text.contains("青绿") and menu._seat_labels[2].text.contains("珊瑚"), "solo lobby mirrors the in-match opponent and ally tags")
 	_pad(3, JOY_BUTTON_START)
 	_pad(3, JOY_BUTTON_START)
+	_check(menu.get_node("SeatJoin").playing, "Joining a local seat gives an audible confirmation")
 	_check(menu._devices == [3] and menu._seat_labels[1].text.contains("手柄") and menu._seat_labels[1].text.contains("珊瑚"), "lobby assigns the first guest to coral only once")
 	await _capture("lobby")
 	_key(KEY_ENTER)
@@ -89,6 +91,8 @@ func _run() -> void:
 		_finish()
 		return
 	await _quick_matches()
+	if current_scene != null and current_scene.scene_file_path == Flow.MENU:
+		await _team_sizes()
 	if current_scene == null or current_scene.scene_file_path != Flow.MENU:
 		_finish()
 		return
@@ -144,6 +148,48 @@ func _quick_matches() -> void:
 		else:
 			_pad(7, JOY_BUTTON_A)
 
+func _team_sizes() -> void:
+	for size in [1, 3]:
+		var menu := current_scene
+		_button(menu, "快速抢头" if size == 1 else "四场巡回").pressed.emit()
+		var choice := _button(menu._lobby, "%dv%d" % [size, size])
+		if choice == null:
+			_check(false, "missing team size option for %d per side" % size)
+			return
+		_check(_button(menu._lobby, "2v2").button_pressed, "new lobby defaults to 2v2")
+		choice.grab_focus()
+		_pad(3, JOY_BUTTON_A)
+		_check(choice.button_pressed, "controller selects the team size")
+		_pad(3, JOY_BUTTON_START)
+		_pad(5, JOY_BUTTON_START)
+		if size == 1:
+			_check(menu._devices == [3] and menu._seat_labels[1].text.contains("青绿"), "duel seats one opposing guest")
+		else:
+			_check(_button(menu._lobby, "1v1").disabled, "cannot drop a joined guest by shrinking")
+		var visible_seats: Array = menu._seat_labels.filter(func(label): return label.visible)
+		_check(visible_seats.size() == size * 2, "preview matches team size")
+		await _capture("lobby-%dv%d" % [size, size])
+		menu._launch.pressed.emit()
+		for mode in (["crown"] if size == 1 else Flow.STAGES):
+			if not await _at(Flow.SCENES[mode]):
+				return
+			var game := current_scene
+			_check(game.actors.size() == size * 2 and get_nodes_in_group("bot_brains").size() == size * 2 - 1, "actors and controllers: " + mode)
+			_check(game.match_controller.participant_teams.values().count("coral") == size and game.match_controller.participant_teams.values().count("teal") == size, "balanced teams: " + mode)
+			if size == 1:
+				_check(game.local_players.members[1].actor == game.bot and not game.local_players.join_device(5), "duel guest controls the only opponent")
+			else:
+				_check(game.actors.filter(func(actor): return actor.is_bot).size() == 3, "computers fill the three free seats")
+			game.match_controller.finish_match("time")
+			root.gui_get_focus_owner().pressed.emit()
+		if not await _at(Flow.SCENES.crown):
+			return
+		_check(current_scene.actors.size() == size * 2, "rematch preserves team size")
+		_key(KEY_ESCAPE)
+		_button(current_scene.get_node("PauseMenu"), "返回主菜单").pressed.emit()
+		if not await _at(Flow.MENU):
+			return
+
 func _button(node: Node, title: String) -> Button:
 	for child in node.find_children("*", "Button", true, false):
 		if child.text == title:
@@ -190,6 +236,9 @@ func _check(ok: bool, message: String) -> void:
 		failures.append(message)
 
 func _finish() -> void:
+	if current_scene != null:
+		current_scene.queue_free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
 	if failures.is_empty():

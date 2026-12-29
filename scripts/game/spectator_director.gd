@@ -63,7 +63,9 @@ func _bind_team_match() -> void:
 			_head_system.loosened.connect(_on_head_loosened)
 	if _match_controller != null:
 		if not _match_controller.team_score_changed.is_connected(_on_team_score_changed):
-			_match_controller.team_score_changed.connect(_on_team_score_changed)
+			# A single shutter can award both teams in succession.
+			var flags := CONNECT_DEFERRED if _match_controller.match_mode == "photo" else 0
+			_match_controller.team_score_changed.connect(_on_team_score_changed, flags)
 		if not _match_controller.match_finished.is_connected(_on_match_finished):
 			_match_controller.match_finished.connect(_on_match_finished)
 

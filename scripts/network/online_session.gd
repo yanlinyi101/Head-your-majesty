@@ -25,11 +25,12 @@ var stream_slots := 0
 var _stream_auto := false
 var seat := -1
 var seats: Array = []
+var team_size := Flow.DEFAULT_TEAM_SIZE
 var device := -1
 var status := ""
 var session_id := ""
 var round_id := 0
-var build := str(ProjectSettings.get_setting("application/config/version")) + "-net1"
+var build := str(ProjectSettings.get_setting("application/config/version")) + "-net2"
 var game: Node
 var _world := Replica.new()
 var _peers := {} # Private transport handles are never serialized or logged.
@@ -119,6 +120,26 @@ func _opened() -> void:
 	else:
 		_request(Request.HELLO, [build + ("-stream%d" % stream_guest if stream_guest > 0 else "")])
 
+func can_set_team_size(value: int) -> bool:
+	if not hosting or phase != Phase.ROOM or value < 1 or value > Flow.MAX_TEAM_SIZE:
+		return false
+	if stream_slots + (0 if spectating else 1) > value * 2:
+		return false
+	# Keep existing seat IDs stable even when a lower seat has become vacant.
+	return seats.is_empty() or seats.max() < value * 2
+
+func set_team_size(value: int) -> void:
+	if value == team_size or not can_set_team_size(value):
+		return
+	if transport == steam and not steam.set_member_limit(value * 2):
+		status = "Steam 房间人数更新失败，请重试"
+		changed.emit()
+		return
+	team_size = value
+	status = "已切换至 %dv%d" % [value, value]
+	_broadcast("seats", [seats, team_size])
+	changed.emit()
+
 func _packet(peer: int, data: PackedByteArray) -> void:
 	if phase < Phase.ROOM and (hosting or phase == Phase.OFF):
 		return
@@ -126,7 +147,10 @@ func _packet(peer: int, data: PackedByteArray) -> void:
 		_handle_request(peer, data)
 	elif peer == 1:
 		var fields := Wire.read_message(data)
-		if fields.is_empty() or not Wire.valid_payload(fields[0], fields[3], seat, stream_guest):
+		# A late unreliable snapshot may belong to a previous roster.
+		if not fields.is_empty() and fields[0] == "state" and (phase != Phase.PLAYING or fields[1] != round_id):
+			return
+		if fields.is_empty() or not Wire.valid_payload(fields[0], fields[3], seat, stream_guest, team_size):
 			leave("房主数据异常，请确认双方试玩版本")
 			return
 		_last_seen[1] = Time.get_ticks_msec()
@@ -149,8 +173,8 @@ func _accept(peer: int, version: String) -> void:
 		reason = "已加入此房间，请勿重复加入"
 	elif phase != Phase.ROOM:
 		reason = "比赛已经开始，请等房主返回房间"
-	elif seats.size() >= 4:
-		reason = "房间已满，最多 4 人"
+	elif slot >= team_size * 2:
+		reason = "房间已满，最多 %d 人" % (team_size * 2)
 	if reason != "":
 		_send(peer, "reject", [reason])
 		_log(reason)
@@ -158,8 +182,8 @@ func _accept(peer: int, version: String) -> void:
 	_peers[peer] = slot
 	seats.append(slot)
 	_last_seen[peer] = Time.get_ticks_msec()
-	_send(peer, "welcome", [slot, session_id, seats])
-	_broadcast("seats", [seats])
+	_send(peer, "welcome", [slot, session_id, seats, team_size])
+	_broadcast("seats", [seats, team_size])
 	status = "P%d 已加入" % (slot + 1)
 	_log(status)
 	changed.emit()
@@ -234,6 +258,7 @@ func _handle_message(kind: String, number: int, serial: int, payload: Array) -> 
 		seat = payload[0]
 		session_id = payload[1]
 		seats = payload[2]
+		team_size = payload[3]
 		round_id = number
 		phase = Phase.ROOM
 		status = "已连接，等待房主开赛"
@@ -247,11 +272,15 @@ func _handle_message(kind: String, number: int, serial: int, payload: Array) -> 
 		if payload[0] == _ping_serial and phase != Phase.LOADING:
 			_log("rtt_ms=%d missing_snapshots=%d/%d" % [Time.get_ticks_msec() - _ping_at, _missed, _snapshot])
 	elif kind == "seats":
+		if phase != Phase.ROOM and payload[1] != team_size:
+			leave("比赛中不能更改队伍人数")
+			return
 		for previous in seats:
 			if not payload[0].has(previous) and is_instance_valid(game):
 				game.local_players.replace_with_bot(previous)
 				_log("P%d disconnected -> BOT" % (previous + 1))
 		seats = payload[0]
+		team_size = payload[1]
 		changed.emit()
 	elif kind == "play" and phase == Phase.LOADING and is_instance_valid(game):
 		_begin()
@@ -491,7 +520,7 @@ func _left(peer: int) -> void:
 		game.local_players.replace_with_bot(slot)
 	status = "P%d 已离开，电脑补位" % (slot + 1)
 	_log(status)
-	_broadcast("seats", [seats])
+	_broadcast("seats", [seats, team_size])
 	changed.emit()
 	_try_begin()
 
@@ -513,6 +542,7 @@ func leave(reason := "") -> void:
 	_last_request.clear()
 	seats.clear()
 	seat = -1
+	team_size = Flow.DEFAULT_TEAM_SIZE
 	session_id = ""
 	round_id = 0
 	_last_event = 0

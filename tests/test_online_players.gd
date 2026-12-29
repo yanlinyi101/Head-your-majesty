@@ -23,6 +23,25 @@ func _fixture(seat: int, device: int) -> Node:
 	return game
 
 func _run() -> void:
+	var session := root.get_node("OnlineSession")
+	session.hosting = true
+	session.phase = session.Phase.ROOM
+	session.transport = session.lan
+	session.set_team_size(3)
+	session.seats = [0, 5]
+	_check(not session.can_set_team_size(2), "A vacant lower seat cannot evict P6.")
+	session.seats = [0]
+	session.stream_slots = 2
+	_check(not session.can_set_team_size(1), "Reserve seats for the host and both streaming guests.")
+	session.spectating = true
+	_check(session.can_set_team_size(1), "A spectator host does not need a seat.")
+	session.stream_slots = 0
+	session.spectating = false
+	session.phase = session.Phase.PLAYING
+	session.set_team_size(1)
+	_check(session.team_size == 3, "Cannot change a live match.")
+	session.phase = session.Phase.ROOM
+	session.leave()
 	var game := _fixture(1, 7)
 	var players: OnlinePlayers = game.local_players
 	var pad := game.get_node("PlayerController")

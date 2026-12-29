@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/playtest_menu.gd" id="1_menu"]
 [ext_resource type="Theme" path="res://assets/ui/playtest_theme.tres" id="2_theme"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/grip.ogg" id="4_button"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/head-snap.wav" id="5_join"]
 
 [node name="PlaytestMenu" type="Control"]
 layout_mode = 3
@@ -12,3 +14,13 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_menu")
+
+[node name="ButtonClick" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("4_button")
+pitch_scale = 1.18
+volume_db = -14.0
+
+[node name="SeatJoin" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5_join")
+volume_db = -13.0

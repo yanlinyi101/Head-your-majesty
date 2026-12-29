@@ -26,6 +26,16 @@
   #status { margin:26px 0 14px; color:var(--mint) }
   #join { background:var(--gold); color:var(--ink); font-size:20px; padding:12px 52px; box-shadow:0 5px #bc7240 }
   #join:active { transform:translateY(3px); box-shadow:0 2px #bc7240 }
+  #gate:has(#exchange:not([hidden])) .crown { width:78px }
+  #gate:has(#exchange:not([hidden])) h1 { font-size:38px }
+  #gate:has(#exchange:not([hidden])) .guide { display:none }
+  #exchange { width:min(560px,100%); text-align:left; margin-bottom:16px; padding:18px 22px; border-radius:14px; background:#101c2ce6 }
+  #exchange label { color:var(--gold); font-weight:bold }
+  #exchange textarea { display:block; width:100%; background:#172b3c; border:1px solid #57728a; border-radius:7px; color:var(--cream); font:13px/1.4 Consolas,monospace; padding:8px; resize:vertical; margin:6px 0 10px }
+  #exchange textarea:focus { outline:2px solid var(--mint) }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+  #requestInfo { margin:4px 0 16px; font-size:13px; color:var(--mint) }
+  #applyReply { background:var(--gold); color:var(--ink) }
   .guide { margin:32px auto 16px; display:grid; grid-template-columns:repeat(3,1fr); gap:10px 32px; text-align:left; font-size:14px }
   b { color:var(--gold); display:block }
   small { color:#a5baca; font-size:13px }
@@ -57,6 +67,20 @@
   <div class="brand">HEADS OFF PARTY</div>
   <div id="status" role="status">封闭试玩　·　请使用电脑上的 Chrome 或 Edge</div>
   <button id="join">进入试玩</button>
+  <section id="exchange" hidden>
+    <div class="row">
+      <label for="requestCode">1　私聊发给房主</label>
+      <button id="copyRequest">复制请求码</button>
+    </div>
+    <textarea id="requestCode" rows="2" readonly spellcheck="false"></textarea>
+    <div id="requestInfo" role="status"></div>
+    <label for="replyCode">2　粘贴房主发回的回复码</label>
+    <textarea id="replyCode" rows="3" maxlength="65536" spellcheck="false" autocomplete="off" placeholder="请粘贴完整的回复码"></textarea>
+    <div class="row">
+      <button id="cancel">取消</button>
+      <button id="applyReply">连接房主</button>
+    </div>
+  </section>
   <div class="guide">
     <div><b>移动与视角</b>WASD ＋ 鼠标 / 双摇杆</div>
     <div><b>左右手抓取</b>鼠标左右键 / LT、RT</div>
@@ -83,7 +107,16 @@
 const el = id => document.getElementById(id);
 const gate = el("gate"), stage = el("stage"), video = el("screen"), join = el("join");
 const token = location.hash.slice(1);
+const direct = location.protocol === "file:";
+const requestCode = el("requestCode"), replyCode = el("replyCode");
+const directFailure = "直连失败，网络可能限制了点对点连接。请检查网络后重新生成请求码。";
 let pc, channel, watchdog, sampler, reporter;
+
+function clearExchange() {
+  el("exchange").hidden = true;
+  requestCode.value = replyCode.value = "";
+  el("applyReply").onclick = null;
+}
 
 function finish(message) {
   clearTimeout(watchdog);
@@ -101,15 +134,97 @@ function finish(message) {
   stage.hidden = true;
   gate.hidden = false;
   el("status").textContent = message;
+  clearExchange();
+  join.hidden = false;
   join.disabled = false;
-  join.textContent = "重新连接";
+  join.textContent = direct ? "重新生成请求码" : "重新连接";
+}
+
+// Private mode uses two messages exchanged by the players, with no signaling site.
+async function encodeRequest(request) {
+  const stream = new Blob([JSON.stringify(request)]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return "HYM1." + code;
+}
+
+async function readReply(raw) {
+  const code = raw.replace(/\s/g, "");
+  if (!/^HYM2\.[A-Za-z0-9_-]+$/.test(code) || code.length > 65536) throw new Error();
+  const bytes = Uint8Array.from(atob(code.slice(5).replace(/-/g,"+").replace(/_/g,"/")), c => c.charCodeAt(0));
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+  const body = new Uint8Array(32768);
+  let size = 0;
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    if (size + value.length > body.length) {
+      await reader.cancel();
+      throw new Error();
+    }
+    body.set(value, size);
+    size += value.length;
+  }
+  const reply = JSON.parse(new TextDecoder().decode(body.subarray(0, size)));
+  if (![1,2,3,4].includes(reply.seat) || typeof reply.sdp !== "string" || !reply.sdp.startsWith("v=0")) throw new Error();
+  return reply;
+}
+
+el("copyRequest").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(requestCode.value);
+    el("copyRequest").textContent = "已复制";
+  } catch {
+    requestCode.select();
+    el("copyRequest").textContent = "请按 Ctrl+C 复制";
+  }
+};
+el("cancel").onclick = () => finish("本次请求已取消。");
+
+async function showRequest(peer, sdp) {
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const created = Date.now(), expires = created + 300000;
+  const code = await encodeRequest({id, created, sdp});
+  if (pc !== peer) return;
+  clearTimeout(watchdog);
+  const expire = () => finish("请求码已过期，请重新生成。");
+  watchdog = setTimeout(expire, expires - Date.now());
+  join.hidden = true;
+  el("exchange").hidden = false;
+  requestCode.value = code;
+  el("copyRequest").textContent = "复制请求码";
+  el("status").textContent = "请保持本页打开，5 分钟内完成配对。";
+  const publicRoute = / typ srflx | [23][0-9a-f]{3}:[0-9a-f:]+ \d+ typ host/i.test(sdp);
+  el("requestInfo").textContent = publicRoute ? "包含网络地址，请只发给可信房主。" :
+    "未检测到公网地址，异地直连可能失败。请勿公开请求码。";
+  const apply = el("applyReply");
+  apply.disabled = false;
+  apply.onclick = async () => {
+    apply.disabled = true;
+    let answer;
+    try { answer = await readReply(replyCode.value); } catch {}
+    if (pc !== peer) return;
+    if (Date.now() >= expires) return expire();
+    if (answer?.id !== id) {
+      el("status").textContent = answer ? "回复码与当前请求不匹配，请确认房主回复的是本次请求。" :
+        "回复码无效，请完整粘贴房主发来的 HYM2. 开头的内容。";
+      apply.disabled = false;
+      return;
+    }
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => finish(directFailure), 25000);
+    el("status").textContent = "正在直连房主…";
+    el("seat").textContent = "P" + answer.seat;
+    try { await peer.setRemoteDescription({type:"answer", sdp:answer.sdp}); }
+    catch { if (pc === peer) finish("无法应用回复码，请重新生成请求码。"); }
+  };
 }
 
 async function connect() {
   join.disabled = true;
-  el("status").textContent = "正在连接房主…";
+  el("status").textContent = direct ? "正在生成请求码，预计需要几秒…" : "正在连接房主…";
   watchdog = setTimeout(() => finish("连接超时，请确认房间仍在开放。"), 25000);
-  const peer = pc = new RTCPeerConnection({ iceServers: [] });
+  const peer = pc = new RTCPeerConnection({ iceServers: direct ? [{urls:"stun:stun.cloudflare.com:3478"}] : [] });
   const stream = new MediaStream();
   peer.ontrack = e => stream.addTrack(e.track);
   const input = channel = peer.createDataChannel("input", {ordered:true});
@@ -118,11 +233,12 @@ async function connect() {
   };
   peer.onconnectionstatechange = () => {
     if (pc === peer && ["failed","disconnected","closed"].includes(peer.connectionState))
-      finish("连接已中断，请检查网络或联系房主。");
+      finish(direct ? directFailure : "连接已中断，请检查网络或联系房主。");
   };
   input.onopen = () => {
     if (pc !== peer) return;
     clearTimeout(watchdog);
+    clearExchange();
     gate.hidden = true;
     stage.hidden = false;
     el("metrics").textContent = "接收画面中…";
@@ -145,11 +261,18 @@ async function connect() {
     await peer.setLocalDescription(await peer.createOffer());
     if (peer.iceGatheringState !== "complete") {
       await new Promise(resolve => {
-        peer.onicegatheringstatechange = () => { if (peer.iceGatheringState === "complete") resolve(); };
+        const timer = direct ? setTimeout(resolve, 12000) : null;
+        peer.onicegatheringstatechange = () => {
+          if (peer.iceGatheringState === "complete") {
+            clearTimeout(timer);
+            resolve();
+          }
+        };
       });
     }
     if (pc !== peer) return;
     const {sdp, type} = peer.localDescription;
+    if (direct) return await showRequest(peer, sdp);
     const response = await fetch("/offer", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({token, sdp, type}), signal:AbortSignal.timeout(15000)
@@ -250,9 +373,15 @@ document.onfullscreenchange = () => { el("full").textContent = document.fullscre
 el("leave").onclick = () => finish("已离开试玩房间。");
 window.onpagehide = () => finish("已离开试玩房间。");
 join.onclick = connect;
-if (!token || !window.RTCPeerConnection) {
+if (!window.RTCPeerConnection || (direct && (!window.CompressionStream || !window.DecompressionStream || !crypto.randomUUID))) {
   join.disabled = true;
-  el("status").textContent = token ? "请使用最新版 Chrome 或 Edge。" : "缺少邀请凭证，请打开房主提供的完整链接。";
+  el("status").textContent = "请使用最新版 Chrome 或 Edge。";
+} else if (direct) {
+  join.textContent = "生成请求码";
+  el("status").textContent = "私有直连　·　将向 Cloudflare STUN 查询公网地址，双方可见彼此的网络地址。";
+} else if (!token) {
+  join.disabled = true;
+  el("status").textContent = "缺少邀请凭证，请打开房主提供的完整链接。";
 }
 </script>
 </html>

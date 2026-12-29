@@ -2,6 +2,8 @@ extends Control
 
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const HEIGHT := 65.0
+const PULSE := 0.78
+const SIDE := 218.0
 var stage := ""
 var left_name := "珊瑚"
 var right_name := "青绿"
@@ -11,8 +13,19 @@ var clock := "03:00"
 var status := ""
 var target := ""
 var practice := false
+var goal := 0
+var bowling := false
+var gains := Vector2i.ZERO
+var callout := ""
+var _pulse := Vector2.ZERO
+var _leader := 0
+var _callout_time := 0.0
+var _announcing := 0
+var _initialized := false
+var _pending := false
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	get_viewport().size_changed.connect(_fit)
@@ -28,9 +41,88 @@ func set_clock(value: String) -> void:
 		queue_redraw()
 
 func set_scores(left: int, right: int) -> void:
+	if _initialized and left_score == left and right_score == right:
+		return
+	if not _initialized or left < left_score or right < right_score:
+		_initialized = true
+		_leader = signi(left - right)
+		_pulse = Vector2.ZERO
+		gains = Vector2i.ZERO
+		callout = ""
+		_callout_time = 0.0
+	else:
+		var changes := Vector2i(left - left_score, right - right_score)
+		for i in 2:
+			if changes[i] > 0:
+				gains[i] = changes[i] + (gains[i] if bowling and _pulse[i] > 0 else 0)
+				_pulse[i] = PULSE
+		# Both teams can score in the same photo. Compare only the complete tally.
+		if not _pending:
+			_pending = true
+			_compare_scores.call_deferred()
 	left_score = left
 	right_score = right
 	queue_redraw()
+
+func _compare_scores() -> void:
+	_pending = false
+	var side := signi(left_score - right_score)
+	if side != _leader:
+		callout = "追平" if side == 0 else ("反超" if _leader != 0 else "领先")
+		_announcing = side if side != 0 else -_leader
+		_callout_time = 1.3
+	elif callout == "追平":
+		callout = ""
+	if side != 0:
+		_leader = side
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if _pulse == Vector2.ZERO and _callout_time <= 0:
+		return
+	for i in 2:
+		_pulse[i] = maxf(0, _pulse[i] - delta)
+		if _pulse[i] == 0:
+			gains[i] = 0
+	_callout_time = maxf(0, _callout_time - delta)
+	if _callout_time == 0:
+		callout = ""
+	queue_redraw()
+
+func _draw_team(x: float, index: int) -> void:
+	var left := index == 0
+	var color := TV.CORAL if left else TV.TEAL
+	var score := left_score if left else right_score
+	var leading := score > (right_score if left else left_score)
+	var elapsed := PULSE - _pulse[index]
+	var punch := sin(PI * minf(elapsed / 0.26, 1.0))
+	var name_x := x + (8.0 if left else SIDE - 78)
+	var score_x := x + (SIDE - 87 if left else 4.0)
+	var tag_x := x + (78.0 if left else SIDE - 132)
+	draw_rect(Rect2(x, 0, SIDE, HEIGHT), TV.WHITE.lerp(color, 0.55 * punch))
+	draw_rect(Rect2(name_x - 8 if left else name_x + 70, 0, 7, HEIGHT), color)
+	var note := "领先" if leading else ""
+	if leading and goal > 0 and score >= goal - 10:
+		note = "差 %d" % (goal - score) if score < goal else "达标"
+	if callout != "" and _announcing == (1 if left else -1):
+		note = callout
+	TV.text(self, Rect2(name_x, 0, 70, 33 if note else 58), left_name if left else right_name, 21, TV.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if note:
+		draw_rect(Rect2(name_x + 6, 32, 58, 21), color if callout == "" else TV.LIME)
+		TV.text(self, Rect2(name_x + 6, 31, 58, 22), note, 16, TV.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var px := 39 if score >= 100 else 46
+	TV.text(self, Rect2(score_x, 0, 83, 59), str(score), px + roundi(7 * punch), TV.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if gains[index] > 0:
+		var y := 15 - 5 * punch
+		var alpha := minf(1, _pulse[index] * 5)
+		draw_rect(Rect2(tag_x, y, 54, 30), Color(TV.INK, alpha))
+		TV.text(self, Rect2(tag_x, y, 54, 30), "+%d" % gains[index], 23, Color(TV.LIME, alpha), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if goal > 0:
+		draw_rect(Rect2(x, 58, SIDE, 7), Color("454b62"))
+		var fill := SIDE * clampf(float(score) / goal, 0, 1)
+		draw_rect(Rect2(x if left else x + SIDE - fill, 58, fill, 7), color)
+		for i in range(1, 9):
+			draw_rect(Rect2(x + SIDE * i / 9 - 1, 58, 2, 7), TV.INK)
 
 func set_status(value: String) -> void:
 	if status != value:
@@ -55,26 +147,12 @@ func _draw() -> void:
 		draw_rect(Rect2(center - 68, 0, 136, HEIGHT), TV.BLUE)
 		TV.text(self, Rect2(center - 68, 0, 136, HEIGHT), "练习场", 26, TV.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		var name_width := 47
-		var clock_width := 119
-		var left_box := maxi(120, 74 + name_width + str(left_score).length() * 20)
-		var right_box := maxi(120, 74 + name_width + str(right_score).length() * 20)
-		var x := center - (left_box + right_box + clock_width) * 0.5
-		draw_rect(Rect2(x, 0, left_box, HEIGHT), TV.WHITE)
-		draw_rect(Rect2(x, HEIGHT - 4, left_box, 4), TV.CORAL)
-		draw_colored_polygon(PackedVector2Array([Vector2(x + 22, 26), Vector2(x + 27, 36), Vector2(x + 17, 36)]), TV.CORAL)
-		TV.text(self, Rect2(x + 38, 0, name_width, HEIGHT - 4), left_name, 21, TV.INK)
-		TV.text(self, Rect2(x + 85, 0, left_box - 104, HEIGHT - 4), str(left_score), 44, TV.INK, HORIZONTAL_ALIGNMENT_RIGHT, true)
-		x += left_box
-		draw_rect(Rect2(x, 0, clock_width, HEIGHT), TV.BLUE)
-		TV.text(self, Rect2(x, 0, clock_width, HEIGHT), clock, 39, TV.WHITE, HORIZONTAL_ALIGNMENT_CENTER, true)
-		x += clock_width
-		draw_rect(Rect2(x, 0, right_box, HEIGHT), TV.WHITE)
-		draw_rect(Rect2(x, HEIGHT - 4, right_box, 4), TV.TEAL)
-		TV.text(self, Rect2(x + 18, 0, right_box - 106, HEIGHT - 4), str(right_score), 44, TV.INK, HORIZONTAL_ALIGNMENT_LEFT, true)
-		TV.text(self, Rect2(x + right_box - 84, 0, name_width, HEIGHT - 4), right_name, 21, TV.INK)
-		draw_circle(Vector2(x + right_box - 22, 31), 5, Color("2d958e"), true, -1, true)
-	var right := center + 246
+		_draw_team(center - 60 - SIDE, 0)
+		_draw_team(center + 60, 1)
+		var urgent := clock <= "00:10"
+		draw_rect(Rect2(center - 60, 0, 120, HEIGHT), TV.LIME if urgent else TV.BLUE)
+		TV.text(self, Rect2(center - 60, 0, 120, HEIGHT), clock, 39, TV.INK if urgent else TV.WHITE, HORIZONTAL_ALIGNMENT_CENTER, true)
+	var right := center + 294
 	var available := width - right - 115
 	if target != "":
 		draw_rect(Rect2(right, 14, 100, 37), TV.LIME)

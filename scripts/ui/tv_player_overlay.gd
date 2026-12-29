@@ -1,23 +1,79 @@
 extends Control
 
 const TV := preload("res://scripts/ui/tv_graphics.gd")
+const Bindings := preload("res://scripts/util/control_bindings.gd")
+const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
 const WHEEL_VISIBLE := &"ultra_wheel_visible"
 const MUTED := Color("c7cfe6")
 const TRACK := Color("4a5063")
 const PULSE_SECONDS := 0.36
 const PERSONAL_SIZE := Vector2(365, 112)
+const TEAM_BADGE_WIDTH := 236.0
 
 var _game: Node
+var _controller: Node
 var _actor: CharacterActor
 var _opponent: CharacterActor
 var _pulse_left := 0.0
+var personal_gain := 0
+var _points := 0
+var _caption := ""
+var _reward_age := 0.0
+var _reward_duration := 0.0
 
-func setup(game: Node, actor: CharacterActor) -> void:
+func setup(game: Node, controller: Node) -> void:
 	_game = game
-	_actor = actor
+	_controller = controller
+	_actor = controller.actor
+	_actor.abilities.state.released.connect(pulse_selection)
+	if game.team_mode:
+		_points = game.match_controller.scores[_actor.participant_id]
+		game.match_controller.score_changed.connect(_on_points)
+		game.impact_confirmed.connect(_on_hit)
+		_actor.abilities.ram_crab.contact_blocked.connect(_on_block)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	queue_redraw()
+
+func _on_points(id: String, total: int) -> void:
+	if id != _actor.participant_id:
+		return
+	var amount := total - _points
+	_points = total
+	if amount <= 0:
+		return
+	var rules: MatchController = _game.match_controller
+	var caption := "个人得分"
+	match rules.match_mode:
+		"photo": caption = "全身入镜" if amount == 9 else "入镜"
+		"delivery": caption = "交单"
+		"bowling":
+			if _reward_age < ScoreStrip.PULSE:
+				amount += personal_gain
+			caption = "连倒" if amount > 1 else "击倒"
+		"crown":
+			if rules.current_carrier_id == id:
+				caption = "戴冠"
+			elif rules._held_participants == [id]:
+				caption = "独持"
+	_reward(caption, amount, 0.54 if rules.match_mode == "crown" else 1.18)
+
+func _on_hit(attacker: CharacterActor, target: Node3D, speed: float) -> void:
+	if attacker == _actor and target is CharacterActor and target.team_id != _actor.team_id:
+		_reward("重击" if speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD else "命中", 0, 0.46)
+
+func _on_block(attacker: CharacterActor, defender: CharacterActor) -> void:
+	if defender == _actor and attacker.team_id != _actor.team_id:
+		_reward("格挡", 0, 0.56)
+
+func _reward(caption: String, gain: int, duration: float) -> void:
+	if gain == 0 and personal_gain > 0:
+		return
+	_caption = caption
+	personal_gain = gain
+	_reward_age = 0.0
+	_reward_duration = duration
 	queue_redraw()
 
 func pulse_selection() -> void:
@@ -28,6 +84,9 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_actor):
 		return
 	_opponent = _choose_opponent()
+	_reward_age += delta
+	if _reward_age >= _reward_duration:
+		personal_gain = 0
 	_pulse_left = maxf(0.0, _pulse_left - delta)
 	queue_redraw()
 
@@ -84,6 +143,8 @@ func _draw() -> void:
 		_draw_opponent()
 	draw_set_transform(Vector2(30, bounds.y - 70) * factor, 0, Vector2.ONE * factor)
 	_draw_seat()
+	if _reward_age < _reward_duration:
+		_draw_reward(bounds, factor)
 	if _personal_visible():
 		var elapsed := 1.0 - _pulse_left / PULSE_SECONDS
 		var flash := sin(PI * elapsed)
@@ -105,6 +166,46 @@ func _draw_seat() -> void:
 	draw_rect(Rect2(0, 0, 47, 38), _team_color(_actor))
 	TV.text(self, Rect2(0, 0, 47, 38), badge, 29, TV.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	TV.text(self, Rect2(47, 0, width - 47, 38), team, 17, TV.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	if not _game.team_mode:
+		return
+	var rules: MatchController = _game.match_controller
+	var fraction: float = rules._point_accumulators[_actor.participant_id]
+	draw_rect(Rect2(width, 0, TEAM_BADGE_WIDTH - width, 38), TV.INK)
+	TV.text(self, Rect2(width + 4, 0, 42, 34), "得分", 16, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	TV.text(self, Rect2(width + 48, 0, 56, 34), str(_points), 26, TV.LIME if personal_gain else TV.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	if rules.match_mode == "crown":
+		draw_rect(Rect2(width + 6, 33, 98, 4), TRACK)
+		draw_rect(Rect2(width + 6, 33, 98 * fraction, 4), TV.LIME)
+
+func _draw_reward(bounds: Vector2, factor: float) -> void:
+	var pop := sin(PI * minf(_reward_age / 0.22, 1))
+	var alpha := minf(1, (_reward_duration - _reward_age) / 0.19)
+	var center := bounds * Vector2(0.335, 0.46) - Vector2(0, _reward_age * 34)
+	var scale_up := 1.0 + 0.16 * pop
+	var crown_point: bool = personal_gain > 0 and _game.match_controller.match_mode == "crown"
+	var milestone := crown_point and _points % 5 == 0
+	if crown_point and not milestone:
+		scale_up *= 0.78
+	draw_set_transform(center * factor, -0.085, Vector2.ONE * factor * scale_up)
+	var ink := Color(TV.INK, alpha)
+	var bright := Color(TV.LIME, alpha)
+	var accent := Color(_team_color(_actor), alpha)
+	var half := 96.0 if personal_gain else 58.0
+	draw_colored_polygon(PackedVector2Array([Vector2(-half + 9, -27), Vector2(half + 7, -27),
+		Vector2(half - 6, 29), Vector2(-half - 5, 29)]), ink)
+	draw_line(Vector2(-half + 3, 25), Vector2(half - 11, 25), accent, 4, true)
+	for side in [-1, 1]:
+		for i in range(-1, 2):
+			var start := Vector2(side * (half + 13), i * 11)
+			draw_line(start, start + Vector2(side * 17, i * 8) * pop, bright, 4, true)
+	var caption_width := 105 if personal_gain else 116
+	TV.text(self, Rect2(-half + 1, -28, caption_width, 53), _caption, 23 if _caption.length() > 2 else 29, Color(TV.WHITE, alpha), HORIZONTAL_ALIGNMENT_CENTER)
+	if personal_gain:
+		TV.text(self, Rect2(6, -28, 80, 53), "+%d" % personal_gain, 43, bright, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if milestone:
+		var label := Rect2(-64, -57, 128, 31)
+		draw_rect(label, bright)
+		TV.text(self, label, "个人 %d 分" % _points, 19, ink, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw_opponent() -> void:
 	var state: UltraState = _opponent.abilities.state
@@ -123,7 +224,7 @@ func _draw_opponent() -> void:
 	draw_rect(Rect2(90, 13, 29, 21), accent)
 	TV.text(self, Rect2(90, 13, 29, 21), "P%d" % TV.seat_number(_game, _opponent), 16, TV.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	TV.text(self, Rect2(127, 11, 170, 25), "对方 ULTRA", 15, MUTED)
-	TV.text(self, Rect2(90, 39, 139, 38), TV.NAMES[species], 28, TV.WHITE)
+	TV.text(self, Rect2(90, 39, 139, 38), TV.ultra_effect(_opponent, species, active), 22, TV.WHITE)
 	if active:
 		var remaining: float = _opponent.abilities.active_seconds_remaining()
 		TV.text(self, Rect2(208, 29, 69, 41), _time_string(remaining), 35, accent, HORIZONTAL_ALIGNMENT_RIGHT, true)
@@ -147,16 +248,18 @@ func _draw_personal(flash: float) -> void:
 	var value_size := 45
 	var accent := TV.LIME
 	if TV.NAMES.has(species):
-		title = TV.NAMES[species]
+		title = TV.ultra_effect(_actor, species, active)
 		if active:
 			value = _time_string(_actor.abilities.active_seconds_remaining())
 			unit = "秒"
-			value_size = 62
+			value_size = 50
 			fraction = _remaining_fraction(_actor)
 			if state.stored_species != "" and not _actor.has_meta(&"ultra_wheel_spinning"):
 				caption += " · 已存" + str(TV.NAMES[state.stored_species])
 		else:
-			value = "已就绪"
+			caption = "ULTRA · 就绪"
+			var device: int = _controller.device_id
+			value = Bindings.display_binding("keyboard" if device < 0 else _controller.pad_profile, "ultra", device)
 			unit = ""
 			value_size = 24
 			fraction = 1.0
@@ -175,10 +278,17 @@ func _draw_personal(flash: float) -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(48, 24), Vector2(26, 57), Vector2(42, 57),
 			Vector2(36, 78), Vector2(62, 43), Vector2(47, 43)]), accent)
 	TV.text(self, Rect2(92, 17, 243, 24), caption, 16, MUTED)
-	TV.text(self, Rect2(92, 40, 163, 41), title, 30, TV.WHITE)
-	var value_right := 349 if unit.is_empty() else 327
-	TV.text(self, Rect2(211, 17, value_right - 211, 68), value, value_size, accent, HORIZONTAL_ALIGNMENT_RIGHT, not unit.is_empty())
-	TV.text(self, Rect2(329, 44, 22, 29), unit, 18, accent, HORIZONTAL_ALIGNMENT_RIGHT)
+	TV.text(self, Rect2(92, 40, 163, 41), title, 26 if title.length() > 4 else 30, TV.WHITE)
+	if unit.is_empty() and not value.is_empty():
+		var key := Rect2(266, 31, 82, 42)
+		var width := TV.font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size).x
+		if width > key.size.x - 6:
+			value_size = floori(value_size * (key.size.x - 6) / width)
+		draw_rect(key, accent)
+		TV.text(self, key, value, value_size, TV.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		TV.text(self, Rect2(211, 17, 116, 68), value, value_size, accent, HORIZONTAL_ALIGNMENT_RIGHT, true)
+		TV.text(self, Rect2(329, 44, 22, 29), unit, 18, accent, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(12, 98, 341, 5), TRACK)
 	draw_rect(Rect2(12, 98, 341 * fraction, 5), accent)
 	for tick in range(1, 8):

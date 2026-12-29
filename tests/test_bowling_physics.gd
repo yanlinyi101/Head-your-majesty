@@ -44,6 +44,7 @@ func _run() -> void:
 		if forward < 0:
 			ball.linear_velocity = Vector3.RIGHT
 		var before: Dictionary = game.match_controller.team_scores.duplicate()
+		var personal: Dictionary = game.match_controller.scores.duplicate()
 		cues.clear()
 		_press_c()
 		var max_forward_speed := 0.0
@@ -56,6 +57,7 @@ func _run() -> void:
 		print("SHOT dir=", forward, " speed=", max_forward_speed, " result=", game.match_controller.team_scores)
 		_check(max_forward_speed > 6, "A fresh C lunge must kick this ball in the new direction")
 		_check(cues.count(&"heavy_hit") == 1 and not cues.has(&"miss"), "Each actual ball strike sounds once without a miss")
+		_check(cues.count(&"pins") == 1, "A scoring pin needs its own clatter after the launch")
 		_check(game.match_controller.team_scores[beneficiary] == before[beneficiary] + 1, "Guard belongs to the defending team, including own goals")
 		# Clear the impact site and verify the physical fall and reset.
 		ball.freeze = true
@@ -74,12 +76,17 @@ func _run() -> void:
 		for candidate: RigidBody3D in field.get_pins():
 			all_reset = all_reset and not candidate.get_meta("knocked") and candidate.global_position.distance_to(candidate.get_meta("standing_pose").origin) < 0.1
 		_check(all_reset, "All guards return to their standing marks")
+		_check(not ball.has_meta("bowling_striker") and pin != null and not pin.has_meta("bowling_striker"), "A stopped ball and a reset guard forget the previous shot")
+		if forward > 0:
+			personal.player += game.match_controller.team_scores.coral - before.coral
+		_check(game.match_controller.scores == personal, "Credit the striker for opponent guards only, including chained pins")
 	# A head dropped by the player uses the same ball rules as a reserve.
 	player.get_node("Loadout").set_part("head", "frog")
 	var dropped: AnimalHead = game._drop_equipped_animal_head(player)
 	await _frames(2)
 	_check(dropped != null and dropped in field.get_heads(), "A dropped ordinary head becomes a match ball")
 	var scores_before: Dictionary = game.match_controller.team_scores.duplicate()
+	var credits_before: Dictionary = game.match_controller.scores.duplicate()
 	var target_pin: RigidBody3D = null
 	for candidate: RigidBody3D in field.get_pins():
 		if is_equal_approx(candidate.global_position.x, field.get_rack_tip_x("teal")):
@@ -102,6 +109,7 @@ func _run() -> void:
 	await _frames(45)
 	var expected_team := "teal" if target_pin.get_meta("team_id") == "coral" else "coral"
 	_check(game.match_controller.team_scores[expected_team] >= scores_before[expected_team] + 1, "The same loose dropped head can score")
+	_check(game.match_controller.scores == credits_before, "An unclaimed ball must not reward the former wearer")
 	# Wearing loose heads must leave the midfield playable.
 	for head: AnimalHead in field.get_heads():
 		head.queue_free()
@@ -136,10 +144,7 @@ func _run() -> void:
 
 func _finish(game: Node) -> void:
 	game.free()
-	# The audio mixer drains on wall time even during a fast fixed-FPS run.
-	for frame in 12:
-		await process_frame
-		OS.delay_msec(12)
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for reason in failures:
 		push_error(reason)
 	if failures.is_empty():

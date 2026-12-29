@@ -18,6 +18,23 @@ const NAMES := {"cat": "猫疾跑", "eagle": "鹰飞行", "ram": "公羊冲锋",
 static var _body_font: SystemFont
 static var _number_font: SystemFont
 
+static func ultra_effect(actor: CharacterActor, species: String, active := false) -> String:
+	match species:
+		"cat":
+			return "加速+二段跳"
+		"eagle":
+			if actor.get_parent().match_controller.match_mode != "crown" or (active and actor.abilities.state.eagle_grab_chance_used):
+				return "自由飞行"
+			return "飞行抓冠×1"
+		"ram":
+			return "直冲撞飞"
+		"crab":
+			return "两侧抓抛"
+		"frog":
+			var left: int = actor.abilities.frog.tongue_uses_remaining if active else FrogAbilities.TONGUE_USES
+			return "弹舌拉头×%d" % left if left > 0 else "弹舌用尽"
+	return ""
+
 static func font(numbers := false) -> Font:
 	if numbers:
 		if _number_font == null:

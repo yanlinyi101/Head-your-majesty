@@ -50,9 +50,14 @@ func capture(game: Node) -> Array:
 	for rune: EnergyRune in game.get_node("RuneSpawner").get_active_runes():
 		runes.append(rune.global_position)
 	var actors := []
+	var double_drop := _record_impact.bind(0.0, "double_drop")
+	if not game.lunge_double_head_drop.is_connected(double_drop):
+		game.lunge_double_head_drop.connect(double_drop)
 	for actor: CharacterActor in game.actors:
 		if not actor.lunge_hit.is_connected(_record_impact):
 			actor.lunge_hit.connect(_record_impact)
+			actor.abilities.ram_crab.skill_hit.connect(_record_impact.bind("skill"))
+			actor.abilities.ram_crab.contact_blocked.connect(_record_impact.bind(0.0, "block"))
 			actor.abilities.frog.tongue_shown.connect(_record_tongue.bind(actors.size()))
 		actors.append(_actor_state(actor, bodies))
 	var crab_holds := {}
@@ -65,9 +70,9 @@ func capture(game: Node) -> Array:
 		actors, animals, runes, crab_holds, _encode_poses(bodies), _effects.duplicate()]
 
 # Repeat brief effects across packets without replaying the underlying actions.
-func _record_impact(attacker: CharacterActor, target: CharacterActor, speed: float) -> void:
+func _record_impact(attacker: CharacterActor, target: CharacterActor, speed: float, kind := "hit") -> void:
 	var actors: Array = attacker.get_parent().actors
-	_record_effect(["hit", actors.find(attacker), actors.find(target), speed])
+	_record_effect([kind, actors.find(attacker), actors.find(target), speed])
 
 func _record_tongue(start: Vector3, end: Vector3, index: int) -> void:
 	_record_effect(["tongue", index, start, end])
@@ -90,22 +95,28 @@ func apply(game: Node, state: Array) -> void:
 			bodies[index].remove_meta("held_by_crab")
 	var clock: MatchController = game.match_controller
 	clock.match_time_remaining = state[0]
+	var previous_personal := clock.scores
 	clock.scores = state[1]
 	var previous_scores := clock.team_scores
 	clock.team_scores = state[2]
-	for team in clock.team_scores:
-		if previous_scores[team] != clock.team_scores[team]:
-			clock.team_score_changed.emit(team, clock.team_scores[team])
 	var head: HeadSystem = game.king_head
 	if head.has_meta("talon_holder"):
 		head.remove_meta("talon_holder")
 	for index in game.actors.size():
 		var actor: CharacterActor = game.actors[index]
 		actor.is_carrier = actor.participant_id == state[4]
+		clock._point_accumulators[actor.participant_id] = state[6][index].get("fraction", 0.0)
 		_apply_actor(actor, bodies, state[6][index])
 	_apply_crown(game, state[3], state[4])
-	clock._hold_stability_time = state[5]
 	game._sync_held_head_participants()
+	clock._hold_stability_time = state[5]
+	# Deliver score feedback only after both the roster and crown reflect this snapshot.
+	for id in clock.scores:
+		if previous_personal.get(id, 0) != clock.scores[id]:
+			clock.score_changed.emit(id, clock.scores[id])
+	for team in clock.team_scores:
+		if previous_scores[team] != clock.team_scores[team]:
+			clock.team_score_changed.emit(team, clock.team_scores[team])
 	for event in state[11]:
 		if event[0] <= _effect_sequence:
 			continue
@@ -118,6 +129,13 @@ func apply(game: Node, state: Array) -> void:
 			target.lunge_hit.emit(source, target, event[4])
 			if game.player == source or game.player == target:
 				game.hud.set_context_feedback("身体命中" if game.player == source else "受到撞击", "hit")
+		elif event[1] == "skill":
+			source.abilities.ram_crab.skill_hit.emit(source, game.actors[event[3]], event[4])
+		elif event[1] == "block":
+			var defender: CharacterActor = game.actors[event[3]]
+			defender.abilities.ram_crab.contact_blocked.emit(source, defender)
+		elif event[1] == "double_drop":
+			game.lunge_double_head_drop.emit(source, game.actors[event[3]])
 
 func _apply_crown(game: Node, status: int, carrier: String) -> void:
 	var head: HeadSystem = game.king_head
@@ -160,6 +178,7 @@ func _actor_state(actor: CharacterActor, bodies: Array[Node3D]) -> Dictionary:
 	var ability: CharacterAbilities = actor.abilities
 	var ultra := ability.state
 	return {
+		"fraction": actor.get_parent().match_controller._point_accumulators[actor.participant_id],
 		"slots": slots, "bot": actor.is_bot, "action": actor.action_state, "velocity": actor.velocity,
 		"lunge": [actor._lunge_time_remaining, actor._lunge_cooldown_remaining, actor._locked_lunge_direction, actor._air_lunge_used],
 		"rig": [rig.raised, rig.gliding, rig.left_hand_reaching, rig.right_hand_reaching],
@@ -209,8 +228,11 @@ func _apply_actor(actor: CharacterActor, bodies: Array[Node3D], data: Dictionary
 	ultra.crowned = actor.is_carrier
 	ultra.energy = data.ultra[0]
 	ultra.stored_species = data.ultra[1]
+	var started: bool = ultra.active_species == "" and data.ultra[2] != ""
 	ultra.active_species = data.ultra[2]
 	ultra.active_time_remaining = data.ultra[3]
+	if started:
+		ultra.released.emit()
 	ultra.eagle_grab_chance_used = data.eagle[2]
 	ability._eagle_dive_active = data.eagle[1]
 	ability.ram_crab._lift_remaining = data.lift

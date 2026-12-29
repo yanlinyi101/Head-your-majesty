@@ -1,7 +1,9 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/royal_bowling.gd" id="1_bowling"]
 [ext_resource type="Shader" path="res://shaders/bowling_parquet.gdshader" id="2_parquet"]
+[ext_resource type="Shader" path="res://shaders/bowling_rail.gdshader" id="3_rail"]
+[ext_resource type="Shader" path="res://assets/environment/revolution-square/quay_masonry.gdshader" id="4_stone"]
 
 [sub_resource type="ShaderMaterial" id="Parquet"]
 shader = ExtResource("2_parquet")
@@ -13,13 +15,15 @@ size = Vector3(56, 0.10, 16)
 material = SubResource("Parquet")
 size = Vector3(56, 0.10, 16)
 
-[sub_resource type="StandardMaterial3D" id="RailFinish"]
-albedo_color = Color(0.43, 0.23, 0.14, 1)
-roughness = 0.78
+[sub_resource type="ShaderMaterial" id="RailFinish"]
+shader = ExtResource("3_rail")
 
-[sub_resource type="StandardMaterial3D" id="SupportFinish"]
-albedo_color = Color(0.24, 0.27, 0.30, 1)
-roughness = 0.92
+[sub_resource type="ShaderMaterial" id="EndFinish"]
+shader = ExtResource("3_rail")
+shader_parameter/end_rail = true
+
+[sub_resource type="ShaderMaterial" id="SupportFinish"]
+shader = ExtResource("4_stone")
 
 [sub_resource type="BoxShape3D" id="SupportShape"]
 size = Vector3(56, 0.36, 16)
@@ -36,7 +40,7 @@ size = Vector3(56.4, 0.22, 0.16)
 size = Vector3(56.4, 0.22, 0.16)
 
 [sub_resource type="BoxMesh" id="EndRail"]
-material = SubResource("RailFinish")
+material = SubResource("EndFinish")
 size = Vector3(0.18, 0.45, 16)
 
 [sub_resource type="BoxShape3D" id="EndShape"]

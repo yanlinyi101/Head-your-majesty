@@ -8,6 +8,7 @@
 <style>
   :root { color-scheme:dark; --cream:#fff1d4; --gold:#ffcb76; --ink:#142030; --mint:#8ae1ce; --coral:#ffa08a }
   * { box-sizing:border-box }
+  [hidden] { display:none !important }
   body {
     margin:0; color:var(--cream); font:15px/1.6 "Microsoft YaHei UI",sans-serif;
     background:radial-gradient(ellipse at 50% 0, #284754, transparent 80%) fixed,
@@ -35,7 +36,11 @@
   button:hover { filter:brightness(1.2) }
   button:focus-visible { outline:3px solid var(--mint); outline-offset:3px }
   button:disabled { opacity:.45; cursor:default }
-  .open { color:var(--ink); background:var(--gold) }
+  .open, .accept, .copyReply { color:var(--ink); background:var(--gold) }
+  textarea { display:block; width:100%; resize:vertical; margin:12px 0; padding:8px 10px; color:var(--cream); font:14px/1.4 Consolas,monospace; background:var(--ink); border:1px solid #516274; border-radius:7px }
+  textarea:focus { outline:2px solid var(--mint) }
+  .hint { font-size:14px; color:var(--gold); margin:8px 0 }
+  .hint:empty { display:none }
   .access { margin-left:auto }
   .danger { color:var(--coral) }
   #stop { border:1px solid #e58673; background:var(--ink) }
@@ -49,8 +54,11 @@
     </div>
     <button id="stop" class="danger" disabled>结束房间</button>
   </header>
-  <p><strong>本地试玩</strong>　邀请链接仅限本机打开，请勿转发房主管理地址。<br>
+  <p id="localGuide" hidden><strong>本地试玩</strong>　邀请链接仅限本机打开，请勿转发房主管理地址。<br>
     在浏览器中进入各席位，确认连接和画面正常后，回到房主游戏窗口点击「开始比赛」。</p>
+  <p id="directGuide" hidden><strong>私有直连</strong>　把玩家发来的请求码粘贴到指定席位，生成回复码后私发给对方。确认连接后回游戏开赛。<br>
+    双方通过 Cloudflare STUN 探测公网 IP，连接时会互相透露网络地址。没有中转，部分网络无法直连。<br>
+    仅与信任的玩家交换连接码，请勿转发管理地址。</p>
   <div id="room" hidden>
     <div class="summary">
       <span id="mode"></span><span id="count"></span><span id="rate"></span><strong id="time"></strong>
@@ -63,9 +71,16 @@
   <article>
     <div class="row"><h2></h2><span class="mark"></span><span class="state"></span></div>
     <span class="metrics"></span>
+    <div class="direct" hidden>
+      <textarea class="request" rows="2" spellcheck="false" autocomplete="off" aria-label="玩家请求码" placeholder="粘贴玩家发来的 HYM1 请求码"></textarea>
+      <textarea class="reply" rows="2" spellcheck="false" autocomplete="off" aria-label="房主回复码" readonly hidden></textarea>
+      <div class="hint" role="status"></div>
+    </div>
     <div class="actions">
       <button class="open">打开试玩</button>
       <button class="copy">复制链接</button>
+      <button class="accept" hidden>生成回复码</button>
+      <button class="copyReply" hidden>复制回复码</button>
       <button class="access"></button>
     </div>
   </article>
@@ -77,7 +92,73 @@ const admin = location.hash.slice(1);
 const statusLine = el("status");
 let timer, version = 0, ended = false;
 
-function showSeat(s) {
+function post(body, timeout = 5000) {
+  return fetch("/control", {
+    method:"POST", headers:{"Authorization":"Bearer " + admin, "Content-Type":"application/json"},
+    body:JSON.stringify(body), signal:AbortSignal.timeout(timeout)
+  });
+}
+
+function showDirect(card, s) {
+  const request = card.querySelector(".request"), reply = card.querySelector(".reply");
+  const accept = card.querySelector(".accept"), copyReply = card.querySelector(".copyReply");
+  const access = card.querySelector(".access"), hint = card.querySelector(".hint");
+  const hidden = !s.token || s.state === "connected";
+  if (hidden || card.dataset.mark !== s.mark) {
+    request.value = reply.value = hint.textContent = "";
+    card.dataset.mark = s.mark;
+  }
+  if (reply.value && (s.state === "idle" || Date.now() >= Number(reply.dataset.expires))) {
+    reply.value = "";
+    hint.textContent = "直连未成功，请让玩家重新生成请求码。";
+  }
+  card.querySelector(".direct").hidden = hidden;
+  card.querySelector(".metrics").hidden = s.state !== "connected";
+  request.hidden = accept.hidden = hidden || s.state !== "idle";
+  reply.hidden = copyReply.hidden = !reply.value;
+  if (!hidden && request.hidden && !reply.value && !accept.disabled && !hint.textContent) {
+    hint.textContent = "等待玩家连接。若回复码丢失，请撤销并重新签发席位。";
+  }
+  accept.onclick = async () => {
+    const code = request.value.trim();
+    if (!code) {
+      hint.textContent = "请先粘贴玩家请求码。";
+      request.focus();
+      return;
+    }
+    request.disabled = accept.disabled = access.disabled = true;
+    hint.textContent = "正在探测网络并生成回复码…";
+    try {
+      const result = await post({action:"accept", seat:s.seat, request:code}, 20000);
+      const data = await result.json();
+      if (!result.ok || !data.reply) {
+        hint.textContent = data.error || "请求码无效，请让玩家重新生成。";
+        return;
+      }
+      request.value = "";
+      reply.value = data.reply;
+      reply.dataset.expires = Date.now() + 120000;
+      hint.textContent = (data.public ? "" : "未探测到公网地址，异地直连可能失败。") +
+        "请立即私发回复码，让玩家在 2 分钟内粘贴并连接。";
+    } catch {
+      hint.textContent = "生成失败，请检查房间和网络后重试。";
+    } finally {
+      request.disabled = accept.disabled = access.disabled = false;
+      if (!ended) control();
+    }
+  };
+  copyReply.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(reply.value);
+      statusLine.textContent = "已复制 P" + s.seat + " 的回复码。";
+    } catch {
+      reply.select();
+      statusLine.textContent = "已选中回复码，请按 Ctrl+C 复制。";
+    }
+  };
+}
+
+function showSeat(s, direct) {
   const id = "p" + s.seat;
   let card = el(id);
   if (!card) {
@@ -95,21 +176,26 @@ function showSeat(s) {
   card.querySelector(".metrics").textContent = active ?
     s.fps.toFixed(1) + " FPS  ·  " + s.rate.toFixed(2) + " Mbps" : "— FPS  ·  — Mbps";
   const open = card.querySelector(".open"), copy = card.querySelector(".copy"), access = card.querySelector(".access");
-  const url = location.origin + "/play#" + s.token;
-  open.disabled = copy.disabled = !s.token;
-  open.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
-  copy.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      statusLine.textContent = "已复制 P" + s.seat + " 的本机试玩链接。";
-    } catch {
-      window.prompt("请复制本机试玩链接", url);
-    }
-  };
+  open.hidden = copy.hidden = direct;
+  if (direct) {
+    showDirect(card, s);
+  } else {
+    const url = location.origin + "/play#" + s.token;
+    open.disabled = copy.disabled = !s.token;
+    open.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        statusLine.textContent = "已复制 P" + s.seat + " 的本机试玩链接。";
+      } catch {
+        window.prompt("请复制本机试玩链接", url);
+      }
+    };
+  }
   access.classList.toggle("danger", !!s.token);
   access.textContent = s.token ? "撤销" : "重新签发";
   access.onclick = () => {
-    if (s.token && !confirm("撤销 P" + s.seat + " 的邀请并断开该席位？旧链接将永久失效。")) return;
+    if (s.token && !confirm("撤销 P" + s.seat + " 的邀请并断开该席位？" + (direct ? "旧回复码将失效。" : "旧链接将永久失效。"))) return;
     control(s.token ? "revoke" : "renew", s.seat);
   };
 }
@@ -117,6 +203,7 @@ function showSeat(s) {
 function finish(message) {
   ended = true;
   clearTimeout(timer);
+  el("seats").replaceChildren();
   el("room").hidden = true;
   el("stop").disabled = true;
   statusLine.textContent = message;
@@ -126,25 +213,25 @@ async function control(action = "status", seat) {
   clearTimeout(timer);
   const current = ++version;
   try {
-    const result = await fetch("/control", {
-      method:"POST", headers:{"Authorization":"Bearer " + admin, "Content-Type":"application/json"},
-      body:JSON.stringify({action, seat}), signal:AbortSignal.timeout(5000)
-    });
+    const result = await post({action, seat});
     if (current !== version) return;
     if (result.status === 403) return finish("管理凭证无效，请使用启动时生成的房主地址。");
     if (!result.ok) throw new Error();
-    if (action === "stop") return finish("房间已结束，所有邀请链接已失效。");
-    const {remaining, seats} = await result.json();
+    if (action === "stop") return finish(el("directGuide").hidden ?
+      "房间已结束，所有邀请链接已失效。" : "房间已结束，所有回复码已失效。");
+    const {remaining, seats, direct = false} = await result.json();
     if (current !== version) return;
     if (el("room").hidden) statusLine.textContent = "";
     el("stop").disabled = el("room").hidden = false;
+    el("localGuide").hidden = direct;
+    el("directGuide").hidden = !direct;
     el("mode").textContent = seats[0].seat === 1 ? "房主观战" : "房主参战 · P1";
     el("count").textContent = "浏览器已连接 " + seats.filter(s => s.state === "connected").length + " / " + seats.length;
     el("rate").textContent = "总发送 " + seats.reduce((n,s) => n + s.rate, 0).toFixed(2) + " Mbps";
     el("time").textContent = "剩余 " + Math.floor(remaining / 60) + " 分 " + remaining % 60 + " 秒";
-    seats.forEach(showSeat);
+    seats.forEach(s => showSeat(s, direct));
     if (action === "revoke") statusLine.textContent = "已撤销 P" + seat + " 的邀请。";
-    if (action === "renew") statusLine.textContent = "已为 P" + seat + " 签发新链接。";
+    if (action === "renew") statusLine.textContent = "已为 P" + seat + (direct ? " 重新开放直连。" : " 签发新链接。");
   } catch {
     if (current !== version) return;
     el("stop").disabled = el("room").hidden = true;

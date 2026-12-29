@@ -53,7 +53,7 @@ func watch(slot: int) -> void:
 		return
 	main.player = main.actors[slot]
 	_camera_for(main.player).make_current()
-	_watch_label.text = "观战 P%d   ·   数字键 1–4 切换玩家" % (slot + 1)
+	_watch_label.text = "观战 P%d   ·   数字键 1–%d 切换玩家" % [slot + 1, main.online.stream_slots if main.online != null else _remote.size()]
 
 func _controller(game: Node, actor: CharacterActor, device: int, remote: bool) -> PlayerControllerScript:
 	_ensure_camera_rig(actor)
@@ -65,7 +65,7 @@ func _controller(game: Node, actor: CharacterActor, device: int, remote: bool) -
 	if remote:
 		controller.source = PlayerControllerScript.Source.REMOTE
 	game.add_child(controller)
-	# The three former BOT spawns have no initial viewing direction.
+	# The former BOT spawns have no initial viewing direction.
 	var offset: Vector3 = actor.global_position - game.king_head.drop_origin
 	controller._yaw = atan2(offset.x, offset.z)
 	controller._update_camera(0.0)

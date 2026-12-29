@@ -2,6 +2,7 @@ extends RefCounted
 
 # Client requests have a fixed schema. A peer never supplies an actor, position or score.
 enum Request { HELLO, LOADED, INPUT, PICK, PING, LEAVE }
+const Flow := preload("res://scripts/game/playtest_flow.gd")
 const MAX_STATE := 131072
 
 static func request(kind: int, round_id: int, sequence: int, values: Array = []) -> PackedByteArray:
@@ -58,15 +59,15 @@ static func read_message(data: PackedByteArray) -> Array:
 		return []
 	return fields
 
-static func valid_payload(kind: String, payload: Array, seat: int, stream_guest := 0) -> bool:
+static func valid_payload(kind: String, payload: Array, seat: int, stream_guest := 0, team_size := Flow.DEFAULT_TEAM_SIZE) -> bool:
 	match kind:
 		"welcome":
-			if payload.size() != 3 or not payload[0] is int or not payload[1] is String:
+			if payload.size() != 4 or not payload[0] is int or not payload[1] is String:
 				return false
-			var allowed: bool = payload[0] == stream_guest - 1 if stream_guest else payload[0] in [1, 2, 3]
-			return allowed and _valid_seats(payload[2], payload[0], stream_guest > 0)
+			var allowed: bool = payload[0] == stream_guest - 1 if stream_guest else payload[0] > 0
+			return allowed and _valid_seats(payload[2], payload[0], stream_guest > 0, payload[3])
 		"seats":
-			return payload.size() == 1 and _valid_seats(payload[0], seat, stream_guest > 0)
+			return payload.size() == 2 and _valid_seats(payload[0], seat, stream_guest > 0, payload[1])
 		"closed", "load", "play", "room":
 			return payload.is_empty()
 		"reject":
@@ -83,23 +84,26 @@ static func valid_payload(kind: String, payload: Array, seat: int, stream_guest 
 					return false
 			return true
 		"state", "crown":
-			return payload.size() == 2 and payload[0] is int and _valid_state(payload[1])
+			return payload.size() == 2 and payload[0] is int and _valid_state(payload[1], team_size)
 		"result":
-			return payload.size() == 2 and _valid_state(payload[0]) and payload[1] is Dictionary and payload[1].has_all(["finish_reason", "winners", "team_scores", "is_tie"])
+			return payload.size() == 2 and _valid_state(payload[0], team_size) and payload[1] is Dictionary and payload[1].has_all(["finish_reason", "winners", "team_scores", "is_tie"])
 	return false
 
-static func _valid_seats(values: Variant, seat: int, streaming: bool) -> bool:
-	if not values is Array or values.size() > 4 or (not streaming and not values.has(0)) or not values.has(seat):
+static func _valid_seats(values: Variant, seat: int, streaming: bool, team_size: Variant) -> bool:
+	if not team_size is int or team_size < 1 or team_size > Flow.MAX_TEAM_SIZE:
+		return false
+	if not values is Array or values.size() > team_size * 2 or (not streaming and not values.has(0)) or not values.has(seat):
 		return false
 	for value in values:
-		if not value is int or value < 0 or value > 3 or values.count(value) != 1:
+		if not value is int or value < 0 or value >= team_size * 2 or values.count(value) != 1:
 			return false
 	return true
 
-static func _valid_state(s: Variant) -> bool:
-	if not s is Array or s.size() != 12 or not s[6] is Array or s[6].size() != 4 or not s[7] is Dictionary or s[7].size() > 8:
+static func _valid_state(s: Variant, team_size: int) -> bool:
+	var actor_count := team_size * 2
+	if not s is Array or s.size() != 12 or not s[6] is Array or s[6].size() != actor_count or not s[7] is Dictionary or s[7].size() > 8:
 		return false
-	var bodies: int = 3 + 4 * (2 + PhysicalRig.LIMB_NAMES.size()) + s[7].size()
+	var bodies: int = 3 + actor_count * (2 + PhysicalRig.LIMB_NAMES.size()) + s[7].size()
 	if not s[10] is PackedByteArray or s[10].size() != bodies * preload("res://scripts/network/world_replica.gd").POSE_BYTES:
 		return false
 	for species in s[7].values():

@@ -359,6 +359,7 @@ func _rebuild_views() -> void:
 		cell.add_child(container)
 		var viewport := SubViewport.new()
 		viewport.name = "SharedWorldViewport"
+		viewport.screen_space_aa = get_viewport().screen_space_aa
 		var cell_width := 0.5
 		var cell_height := 1.0 if members.size() == 2 else 0.5
 		viewport.size = Vector2i(maxi(1, int(bounds.x * cell_width)), maxi(1, int((bounds.y - _view_root.offset_top) * cell_height)))
@@ -381,7 +382,7 @@ func _rebuild_views() -> void:
 		label.add_theme_constant_override("shadow_offset_y", 2)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(label)
-		member.overlay = _add_player_overlay(cell, member.actor)
+		member.overlay = _add_player_overlay(cell, member.controller)
 		var coach := ActionCoach.new()
 		cell.add_child(coach)
 		coach.setup(main, member.controller, true)
@@ -427,11 +428,11 @@ func _fit_grid() -> void:
 	if is_instance_valid(_view_root):
 		_view_root.offset_top = ScoreStrip.HEIGHT * TV.scale_for(get_viewport().get_visible_rect().size)
 
-func _add_player_overlay(parent: Node, actor: CharacterActor) -> Control:
+func _add_player_overlay(parent: Node, controller: Node) -> Control:
 	var overlay := TVPlayer.new()
 	overlay.name = "PlayerOverlay"
 	parent.add_child(overlay)
-	overlay.setup(main, actor)
+	overlay.setup(main, controller)
 	return overlay
 
 func _set_cell_layout(cell: Control, index: int, player_count: int) -> void:
@@ -450,21 +451,33 @@ func _on_impact(attacker: CharacterActor, target: Node3D, speed: float) -> void:
 	if _finished:
 		return
 	var heavy := speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD
+	var strength := clampf(speed / Tuning.KNOCKOFF_IMPACT_THRESHOLD, 0.4, 1.0)
+	var direction := (target.global_position - attacker.global_position).normalized()
 	for member in members:
 		if member.actor != attacker and member.actor != target:
 			continue
 		var camera := member.source_camera as Camera3D
-		var kick := (0.11 if heavy else 0.04) * (1.0 if member.actor == attacker else -1.0)
+		var arm := camera.get_parent() as SpringArm3D
+		var striking: bool = member.actor == attacker
+		var side := direction.dot(camera.global_basis.x)
+		var kick := Vector2(-side, 1.0).normalized() * (0.115 if heavy else 0.065 * strength)
+		kick *= 1.0 if striking else -1.0
+		kick *= clampf(camera.position.z / arm.spring_length, 0.45, 1.0)
 		# Offset only the projection. Keep the spring arm, aim and input unchanged.
 		if member.has("recoil"):
 			member.recoil.kill()
-		camera.v_offset = kick
+		var offset := func(amount: float):
+			camera.h_offset = kick.x * amount
+			camera.v_offset = kick.y * amount
+		offset.call(1.0)
 		var recoil := camera.create_tween()
 		member.recoil = recoil
-		recoil.tween_property(camera, "v_offset", -kick * 0.35, 0.056).set_delay(0.018)
-		recoil.tween_property(camera, "v_offset", 0.0, 0.09).set_trans(Tween.TRANS_QUAD)
+		recoil.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		recoil.tween_method(offset, 1.0, -0.28, 0.066 if heavy else 0.045).set_delay(0.024)
+		recoil.tween_method(offset, -0.28, 0.0, 0.09 if heavy else 0.065)
 		if member.device_id >= 0 and Input.get_connected_joypads().has(member.device_id):
-			Input.start_joy_vibration(member.device_id, 0.45 if heavy else 0.22, 0.52 if heavy else 0.08, 0.11 if heavy else 0.06)
+			var thud := (0.40 if striking else 0.55) if heavy else 0.12 * strength
+			Input.start_joy_vibration(member.device_id, 0.48 if heavy else 0.28 * strength, thud, 0.10 if heavy else 0.055)
 
 func _sync_view_cameras() -> void:
 	for member in members:
@@ -475,6 +488,7 @@ func _sync_view_cameras() -> void:
 		view.global_transform = source.global_transform
 		view.projection = source.projection
 		view.fov = source.fov
+		view.h_offset = source.h_offset
 		view.v_offset = source.v_offset
 		view.size = source.size
 		view.near = source.near
@@ -538,7 +552,7 @@ func _build_single_pointer() -> void:
 	_single_pointer.add_theme_constant_override("shadow_offset_y", 2)
 	_single_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_single_layer.add_child(_single_pointer)
-	members[0].overlay = _add_player_overlay(_single_layer, members[0].actor)
+	members[0].overlay = _add_player_overlay(_single_layer, members[0].controller)
 	var coach := ActionCoach.new()
 	_single_layer.add_child(coach)
 	coach.setup(main, members[0].controller)

@@ -82,7 +82,7 @@ func _practice() -> void:
 	_check(not coach.visible, "The draw must finish before offering to release the result.")
 	game.player.remove_meta(&"ultra_wheel_spinning")
 	coach._physics_process(0.016)
-	_check(coach.visible and coach._verb.text == "释放猫疾跑" and coach._key.text == Bindings.display_binding("keyboard", "ultra"), "A landed result immediately offers the bound Ultra key.")
+	_check(coach.visible and coach._verb.text == "加速+二段跳" and coach._key.text == Bindings.display_binding("keyboard", "ultra"), "A landed result pairs the bound key with what the Ultra does.")
 	var original_camera := root.get_camera_3d()
 	var reverse := Camera3D.new()
 	game.add_child(reverse)
@@ -92,6 +92,10 @@ func _practice() -> void:
 	_check(not coach.visible, "A bubble cannot stick to the screen when its subject is behind the camera.")
 	original_camera.make_current()
 	reverse.free()
+	coach._physics_process(coach.SHOW_SECONDS + 0.1)
+	_check(not coach._bubble.visible and state.stored_species == "cat", "The ready prompt clears the view without spending the stored Ultra.")
+	coach._physics_process(0.016)
+	_check(not coach._bubble.visible, "The ready prompt must not return on the next frame.")
 	_check(game.player.request_ultra(), "The displayed release action must succeed.")
 	game.king_head.global_position = game.player.global_position + Vector3.RIGHT * 12.0
 	coach._physics_process(0.016)
@@ -108,6 +112,28 @@ func _practice() -> void:
 	coach._physics_process(0.016)
 	_check(coach.visible and coach._key.text == Bindings.display_binding("keyboard", "lift_arms") and "举头" in coach._verb.text, "While sprinting with the crown in hand, lifting it takes precedence over lunging.")
 	hand.release()
+	state.end_active_effect()
+	game.king_head.global_position = game.player.global_position + Vector3.RIGHT * 12.0
+	state.stored_species = "frog"
+	_check(game.player.request_ultra(), "Start the frog Ultra.")
+	for count in [2, 1]:
+		coach._physics_process(0.016)
+		_check(coach._bubble.visible and coach._key.text == Bindings.display_binding("keyboard", "talon_grab") and coach._verb.text == "拉头×%d" % count, "Each available tongue pull gets its real action key and count.")
+		game.player.request_head_grab()
+	coach._physics_process(0.016)
+	_check(not coach._bubble.visible, "An exhausted tongue must stop offering the grab action.")
+	state.end_active_effect()
+	state.stored_species = "eagle"
+	_check(game.player.request_ultra(), "Start the eagle Ultra.")
+	coach._physics_process(0.016)
+	_check(not coach._bubble.visible, "Do not suggest wasting the eagle grab out of reach.")
+	game.king_head.global_position = game.player.global_position + Vector3.UP * 0.6 + Vector3.FORWARD
+	coach._physics_process(0.016)
+	_check(coach._bubble.visible and coach._verb.text == "抓冠", "A nearby crown should prompt the one-shot grab.")
+	state.try_eagle_grab(false, false, false)
+	coach._physics_process(0.016)
+	_check(not coach._bubble.visible, "A spent eagle grab cannot be suggested again.")
+	state.end_active_effect()
 	game.king_head.attach_to_carrier(game.player.participant_id, game.player)
 	_check(game.hud.carrier_label.text.contains("抓举完成"), "Wearing the practice crown should visibly complete the lesson.")
 	game.free()

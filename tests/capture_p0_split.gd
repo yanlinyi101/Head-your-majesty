@@ -109,7 +109,7 @@ func _capture(game: Node, title: String) -> void:
 			var view: Rect2 = member.overlay.get_global_rect()
 			var scale := TV.scale_for(view.size)
 			var personal := Rect2(view.end - (member.overlay.PERSONAL_SIZE + Vector2(30, 32)) * scale, member.overlay.PERSONAL_SIZE * scale)
-			var badge := Rect2(view.position.x + 30 * scale, view.end.y - 70 * scale, 124 * scale, 38 * scale)
+			var badge := Rect2(view.position.x + 30 * scale, view.end.y - 70 * scale, member.overlay.TEAM_BADGE_WIDTH * scale, 38 * scale)
 			if rect.intersects(personal) or rect.intersects(badge):
 				failures.append("Seat or Ultra occluded by %s in %s" % [panels[i].name, path])
 		for j in range(i):

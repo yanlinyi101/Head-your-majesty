@@ -2,6 +2,7 @@ class_name UltraState
 extends RefCounted
 
 signal drawn(arcs: Dictionary[String, Vector2], winner: String, stop_angle: float)
+signal released
 
 enum GrabOutcome { GRAB_ALLOWED, MISSED, NEED_FREE_HAND, CHANCE_USED, NOT_EAGLE }
 
@@ -78,6 +79,7 @@ func release() -> bool:
 	stored_species = ""
 	energy = 0.0
 	eagle_grab_chance_used = false
+	released.emit()
 	return true
 
 func tick(delta: float) -> void:

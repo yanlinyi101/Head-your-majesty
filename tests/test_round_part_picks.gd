@@ -35,7 +35,10 @@ func _run() -> void:
 	_check(picks.pending.player == 1, "An unregistered pad cannot pick.")
 	var index := _new_pair_index(picks.offers.ally_1)
 	var p2_card: Dictionary = picks.offers.ally_1[index]
+	var cues: Array[StringName] = []
+	game.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
 	_pad(0, [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT][index])
+	_check(cues.count(&"equip") == 1, "An equipped pair should make one snap for both limbs.")
 	_check(not picks.pending.has("ally_1") and picks.pending.player == 1 and picks.pending.bot_1 == 1, "A pad spends only its own opportunity.")
 	_check_pair(game.get_node("ally_1"), p2_card)
 	_check(picks.offers.player == previous, "Another seat cannot change the keyboard player's cards.")
@@ -126,6 +129,7 @@ func _run() -> void:
 	await scene_changed
 	_check(current_scene.practice_mode and not current_scene.has_node("PartPicks"), "F7 practice stays available for free assembly.")
 	current_scene.free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("ROUND PART PICKS PASSED")
 	else:

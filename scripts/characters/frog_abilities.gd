@@ -7,6 +7,7 @@ const BRACE_WINDOW := 0.35
 const BRACED_FALL_SECONDS := 0.25
 const JUMP_FORWARD_SPEED := 11.0
 const JUMP_UP_SPEED := 4.4
+const TONGUE_USES := 2
 
 var actor: CharacterActor
 var rig: PhysicalRig
@@ -23,7 +24,7 @@ func setup(wearer: CharacterActor) -> void:
 	loadout = actor.get_node_or_null("Loadout")
 
 func activate_ultra() -> void:
-	tongue_uses_remaining = 2
+	tongue_uses_remaining = TONGUE_USES
 
 func end_ultra() -> void:
 	tongue_uses_remaining = 0

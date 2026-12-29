@@ -37,6 +37,15 @@ func _check_art_contract() -> void:
 			if frame == null or frame.visible:
 				failures.append("The shared art should keep the replaced guillotine frame hidden")
 			_check_ribbons(visual)
+			for tiles in visual.find_children("*Paving_LogicalMesh", "MeshInstance3D", false, false):
+				if tiles.is_visible_in_tree():
+					failures.append("Raised tiles would cover objective markings: %s" % tiles.name)
+			for wheel in ["Cart", "Cart_001"]:
+				var bottom := _bounds(visual.get_node("PROP_Cart/%s/%s" % [wheel, wheel])).position.y
+				if absf(bottom - _bounds(visual.get_node("LowerPlatform")).end.y) > 0.005:
+					failures.append("Cart wheel does not meet the paving: %s" % wheel)
+			if not art.get_node("Dressing/QuayStreet").is_visible_in_tree():
+				failures.append("The shared arena is missing the quay and platform details.")
 			for curtain: Node3D in visual.find_children("CurtainPanel_*", "Node3D", false, false):
 				if curtain.is_visible_in_tree():
 					failures.append("Unsupported curtain or rail still visible: %s" % curtain.name)
@@ -77,6 +86,8 @@ func _check_bowling_streets() -> void:
 	root.add_child(bowling)
 	await process_frame
 	var art := bowling.get_node("Arena/RevolutionSquareArt")
+	if art.get_node("Dressing/QuayStreet").is_visible_in_tree():
+		failures.append("Platform fittings and pennants cannot remain on the bowling lane.")
 	var rail := _bounds(bowling.get_node("RoyalBowling/Lane/North/Rail"))
 	for side: String in ["Left", "Right"]:
 		var edge := _bounds(art.get_node("Buildings/" + side + "LaneApproach")).end.z

@@ -44,7 +44,6 @@ func _world(device: int = -1) -> Node3D:
 	var controller := template.get_node("PlayerController").duplicate()
 	controller.device_id = device
 	world.add_child(controller)
-	template.get_node("Player/CatVisual")._tail.free()
 	template.free()
 	for slot in CharacterLoadout.SLOTS:
 		actor.get_node("Loadout").set_part(slot, "eagle")

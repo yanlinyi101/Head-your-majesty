@@ -19,6 +19,9 @@ class FakeSteam:
 	func isOverlayEnabled(): return true
 	func activateGameOverlayInviteDialog(lobby): calls.append(["overlay", lobby])
 	func setLobbyJoinable(lobby, open): calls.append(["open", lobby, open])
+	func setLobbyMemberLimit(lobby, count):
+		calls.append(["limit", lobby, count])
+		return true
 	func acceptSessionWithUser(user): calls.append(["accept", user])
 	func closeSessionWithUser(user): calls.append(["close", user])
 	func run_callbacks(): pass
@@ -40,7 +43,7 @@ func _initialize() -> void:
 			var api := Engine.get_singleton("Steam")
 			for method in ["isSteamRunning", "steamInit", "getLaunchCommandLine", "initRelayNetworkAccess", "loggedOn",
 					"createLobby", "joinLobby", "leaveLobby", "getSteamID", "getLobbyOwner", "getLobbyData",
-					"setLobbyData", "isOverlayEnabled", "activateGameOverlayInviteDialog", "setLobbyJoinable",
+					"setLobbyData", "isOverlayEnabled", "activateGameOverlayInviteDialog", "setLobbyJoinable", "setLobbyMemberLimit",
 					"acceptSessionWithUser", "closeSessionWithUser", "run_callbacks", "receiveMessagesOnChannel",
 					"sendMessageToUser"]:
 				_check(api.has_method(method), "Missing API: " + method)
@@ -63,6 +66,8 @@ func _initialize() -> void:
 	link._on_created(1, 50)
 	link._on_joined(50, 0, false, 1)
 	_check(events == ["open"] and steam.calls[0] == ["create", 0, 4], "Private lobby, single open")
+	_check(link.set_member_limit(6) and steam.calls.back() == ["limit", 50, 6], "Expand to 3v3")
+	_check(link.set_member_limit(2) and steam.calls.back() == ["limit", 50, 2], "Shrink to 1v1")
 	_check(link.invite_friends() and steam.calls.back() == ["overlay", 50], "Invite dialog")
 	link.set_joinable(false)
 	_check(steam.calls.back() == ["open", 50, false], "Close late joins")

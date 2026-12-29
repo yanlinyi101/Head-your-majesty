@@ -1,6 +1,9 @@
 class_name RamCrabAbilities
 extends Node
 
+signal skill_hit(attacker: CharacterActor, target: CharacterActor, speed: float)
+signal contact_blocked(attacker: CharacterActor, defender: CharacterActor)
+
 const RAM_SWEEP_RADIUS := 2.25
 const RAM_KICK_RADIUS := 1.55
 const RAM_SWEEP_COOLDOWN := 0.7
@@ -76,6 +79,7 @@ func block_contact(attacker: CharacterActor) -> bool:
 	if (_crab_guard_side == "right" and lateral < 0.0) or (_crab_guard_side == "left" and lateral > 0.0):
 		return false
 	_crab_guard_remaining = 0.0
+	contact_blocked.emit(attacker, actor)
 	return true
 
 func on_ultra_started(species: String) -> void:
@@ -245,6 +249,7 @@ func _knock_back(victim: CharacterActor, velocity: Vector3) -> void:
 	victim.abilities.mark_external_motion()
 	victim.velocity = velocity
 	victim._enter_fallen()
+	skill_hit.emit(actor, victim, Vector2(velocity.x, velocity.z).length())
 
 func _targets(direction: Vector3, radius: float, angle: float) -> Array[PhysicsBody3D]:
 	var candidates: Array = actor.get_tree().get_nodes_in_group("grabbable")

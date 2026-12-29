@@ -16,6 +16,7 @@ func _run() -> void:
 		push_error("ROYAL PHOTO REGRESSION REQUIRES A GRAPHICAL GODOT DRIVER; rerun without --headless.")
 		quit(1)
 		return
+	await _check_three_per_team()
 	photo = PhotoScene.instantiate()
 	root.add_child(photo)
 	for _i in 20:
@@ -34,6 +35,7 @@ func _run() -> void:
 	_check(not photo.get_node("KingHead").visible, "KingHead must be hidden in photo mode.")
 	_check(photo.get_node("RuneSpawner").process_mode == Node.PROCESS_MODE_DISABLED, "Runes must be disabled in photo mode.")
 	_check(objective.has_method("_take_photo"), "Photo objective must expose its real shutter.")
+	_check_stations()
 
 	var station := _empty_station()
 	_set_worn(actors[0], station)
@@ -102,6 +104,7 @@ func _run() -> void:
 	_set_worn(actors[2], station + Vector3(1.55, 0.0, 0.0))
 	_set_worn(actors[3], station + Vector3(8.0, 0.0, 8.0))
 	await _shot("team tally", {"coral": 18, "teal": 9})
+	_check(rules.scores.ally_1 == 9 and rules.scores.bot_1 == 9 and rules.scores.bot_2 == 0, "Only the photographed players should receive their visible part values.")
 
 	station = _empty_station()
 	_set_worn(actors[0], station + Vector3(4.2, 0.0, 0.0))
@@ -134,6 +137,7 @@ func _run() -> void:
 	# The held head is physically in front of one limb in this pose; the meter
 	# therefore proves one subject (head + three visible limbs = 8), not a duplicate.
 	await _shot("extra held head", {"coral": 8, "teal": 0}, false)
+	_check(rules.scores.ally_1 == 17, "The subject retains credit when earlier actors are outside the frame.")
 
 	var before_count: int = objective._photo_count
 	var before_score: int = int(rules.team_scores.get("coral", 0))
@@ -155,12 +159,44 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 	photo.queue_free()
-	await process_frame
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_three_per_team() -> void:
+	set_meta(preload("res://scripts/game/playtest_flow.gd").HANDOFF, {"team_size": 3, "seats": [], "winners": {}})
+	photo = PhotoScene.instantiate()
+	root.add_child(photo)
+	objective = photo.get_node("RoundObjective")
+	rules = photo.get_node("MatchController")
+	_check(photo.actors.size() == 6 and objective.spawner.count_animal_heads() == 6, "3v3 needs six participants and six starting heads.")
+	for brain in get_nodes_in_group("bot_brains"):
+		brain.process_mode = Node.PROCESS_MODE_DISABLED
+	for head in get_nodes_in_group("animal_heads"):
+		head.free()
+	for i in photo.actors.size():
+		var actor: CharacterActor = photo.actors[i]
+		actor.set_physics_process(false)
+		# Raise the back row so the front heads do not hide any feet.
+		var offset := Vector3((i % 3 - 1) * 2.0, 1.0 if i < 3 else 0.0, -1.7 if i < 3 else 1.7)
+		_set_worn(actor, objective._station_position() + offset)
+	await _shot("3v3 all six in frame", {"coral": 27, "teal": 27}, false)
+	photo.queue_free()
+	await process_frame
+
+func _check_stations() -> void:
+	var frame: MeshInstance3D = objective.get_node("Frame")
+	var bounds := frame.get_aabb()
+	var half_size := Vector2(bounds.size.x, bounds.size.z) * 0.5
+	_check(half_size.is_equal_approx(objective.FRAME_HALF_SIZE + objective.LINE_HALF_WIDTH), "The carpet's outside edge must match the scoring zone.")
+	var steps: CollisionShape3D = photo.get_node("Arena/RevolutionSquareArt/EaglePlatformB/WalkableStairs")
+	var stairs := steps.global_transform * steps.shape.get_debug_mesh().get_aabb()
+	for mark: Vector3 in objective.STATION_POSITIONS:
+		_check(not stairs.intersects(AABB(bounds.position + mark, bounds.size)), "The yellow frame at %s runs under the stairs." % mark)
 
 func _shot(label: String, expected: Dictionary, wait_review: bool = true) -> void:
 	var previous_count: int = objective._photo_count
 	var previous_scores := rules.team_scores.duplicate()
+	var previous_personal := rules.scores.duplicate()
 	# Loadout changes and reset poses are rendered before the real shutter.
 	await process_frame
 	await process_frame
@@ -170,9 +206,15 @@ func _shot(label: String, expected: Dictionary, wait_review: bool = true) -> voi
 		if objective._photo_count > previous_count:
 			break
 	_check(objective._photo_count == previous_count + 1, "%s: real rendered shutter did not complete" % label)
+	_check(objective.get_node("Shutter").playing, "The exposure must play the shutter")
 	for team in ["coral", "teal"]:
 		var delta: int = int(rules.team_scores.get(team, 0)) - previous_scores[team]
 		_check(delta == int(expected.get(team, 0)), "%s: %s delta=%d expected=%d" % [label, team, delta, int(expected.get(team, 0))])
+		var credited := 0
+		for id in rules.scores:
+			if rules.participant_teams[id] == team:
+				credited += rules.scores[id] - previous_personal[id]
+		_check(credited == delta, "%s: each team's print must equal its subjects' contributions" % label)
 	print("ROYAL PHOTO ", label, "  ", objective._last_tally)
 	if wait_review:
 		await _wait_for_review_end()

@@ -82,6 +82,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	main.free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("PASS test_lunge_self_impact")
 	else:
@@ -117,6 +118,8 @@ func _check_special_cases() -> void:
 		failures.append("A square frontal hit on the crowned opponent should dislodge both heads.")
 	if audio_cues.count(&"cheer") != 1:
 		failures.append("A same-lunge double head drop should play exactly one vocal cheer.")
+	if audio_cues.has(&"gasp"):
+		failures.append("A double drop must not stack the crowd gasp over its cheer.")
 	print("DOUBLE_DROP animal_and_crown cheers=", audio_cues.count(&"cheer"))
 	main.king_head.reset_to_drop()
 	for animal in get_nodes_in_group("animal_heads"):

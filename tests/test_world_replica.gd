@@ -9,6 +9,26 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_check(not Wire.valid_payload("welcome", [1, "test", [0, 1, 1], 2], -1), "Reject duplicate seats")
+	_check(not Wire.valid_payload("welcome", [0, "test", [0], 1], -1), "LAN must reserve P1 for the host")
+	_check(Wire.valid_payload("welcome", [0, "test", [0], 1], -1, 1), "Spectator host must free P1")
+	_check(Wire.valid_payload("welcome", [3, "test", [3], 3], -1, 4), "P4 can join first")
+	_check(not Wire.valid_payload("welcome", [2, "test", [0, 2], 2], -1, 4), "P4 worker rejected another seat")
+	_check(Wire.valid_payload("welcome", [5, "test", [0, 5], 3], -1), "P6 can join a 3v3 room")
+	_check(not Wire.valid_payload("welcome", [5, "test", [0, 5], 2], -1), "P6 cannot join a 2v2 room")
+	_check(not Wire.valid_payload("seats", [[0, 1, 4], 1], 1), "No overflow after downsizing")
+	for invalid in [0, 4, "2", 1.5]:
+		_check(not Wire.valid_payload("seats", [[0, 1], invalid], 1), "Invalid team size")
+	for size in [1, 3]:
+		_check(Wire.valid_payload("seats", [[0, 1], size], 1), "Size change with two players")
+		set_meta(preload("res://scripts/game/playtest_flow.gd").HANDOFF, {"winners": {}, "seats": [], "team_size": size})
+		var match_scene := Team.instantiate()
+		root.add_child(match_scene)
+		var payload := [0, Replica.new().capture(match_scene)]
+		for kind in ["state", "crown"]:
+			_check(Wire.valid_payload(kind, payload, 1, 0, size), "Accept %dv%d snapshot" % [size, size])
+			_check(not Wire.valid_payload(kind, payload, 1, 0, 2), "Reject mismatched roster")
+		match_scene.free()
 	var host := Team.instantiate()
 	root.add_child(host)
 	var writer := Replica.new()
@@ -36,12 +56,15 @@ func _run() -> void:
 	host.match_controller.advance_match_time(2.1)
 	actor.global_position += Vector3.RIGHT
 	rig.get_upper_body().global_position += Vector3.RIGHT
+	actor.abilities.ram_crab.contact_blocked.emit(host.player, actor)
+	host.player.abilities.ram_crab.skill_hit.emit(host.player, actor, 10.5)
 	var crowned := _wire(writer.capture(host))
 	var scores: Dictionary = host.match_controller.team_scores.duplicate()
 	var clock: float = host.match_controller.match_time_remaining
 	var position := actor.global_position
 	var upper := rig.get_upper_body().global_position
 	actor.receive_lunge(host.player, 18.0)
+	host.lunge_double_head_drop.emit(host.player, actor)
 	actor.abilities.frog._show_tongue(position, position + Vector3.LEFT)
 	_check(host.king_head.state == HeadSystem.State.LOOSE, "Host impact knocks off the king head")
 	hand.held_body = host.king_head
@@ -63,6 +86,8 @@ func _run() -> void:
 	game.get_node("PlayerController").set_physics_process(false)
 	var reader := Replica.new()
 	reader.setup(game)
+	var cues: Array[StringName] = []
+	game.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
 	actor = game.actors[1]
 	rig = actor.get_node("PhysicalRig")
 	hand = rig.get_node("LeftHandGrabber")
@@ -72,16 +97,28 @@ func _run() -> void:
 	_check(hand.held_body.freeze and hand.held_body.global_position.is_equal_approx(Vector3(2, 4, -1)), "Replica animal is passive")
 	_check(actor.get_node("Loadout").get_part("fore_right") == "crab" and actor.get_node("Loadout").get_part("head") == "eagle", "Equipment")
 	_check(actor.get_ultra_energy() == 56.0 and is_equal_approx(actor.abilities.active_seconds_remaining(), 0.6), "Ultra and crab timer")
+	_check(cues.count(&"ultra") == 1, "Repeated snapshots cannot replay the Ultra release")
 	var rune: EnergyRune = game.get_node("RuneSpawner").get_active_runes()[0]
 	_check(not rune.is_physics_processing() and rune.global_position == rune_position, "Only host runes may award points")
 	var worn: Array = []
 	game.king_head.worn.connect(func(id): worn.append(id))
+	var effects := []
+	actor.abilities.ram_crab.contact_blocked.connect(func(source, target): effects.append(["block", source, target]))
+	game.player.abilities.ram_crab.skill_hit.connect(func(source, target, speed): effects.append(["skill", source, target, speed]))
+	game.lunge_double_head_drop.connect(func(source, target): effects.append(["double", source, target]))
+	var impacts := []
+	actor.lunge_hit.connect(func(_source, _target, speed): impacts.append(speed))
+	var points := []
+	game.match_controller.score_changed.connect(func(id, amount): points.append([id, amount]))
 	reader.apply(game, crowned)
 	reader.interpolate(0.025)
 	_check(actor.global_position.x > position.x - 1.0 and actor.global_position.x < position.x, "Smooth partial movement")
 	reader.interpolate(0.05)
 	reader.apply(game, crowned)
 	_check(worn == [actor.participant_id], "Repeated snapshots cannot replay wear")
+	_check(points == [[actor.participant_id, 2]], "One personal credit for two identical score snapshots")
+	_check(is_equal_approx(game.match_controller._point_accumulators[actor.participant_id], 0.1), "Personal progress follows the host")
+	_check(effects == [["block", game.player, actor], ["skill", game.player, actor, 10.5]] and impacts.is_empty(), "Skill and block replay once without faking a lunge")
 	_check(game.king_head.carrier_node == actor and actor.is_carrier and game.king_head.freeze, "Crown ownership")
 	_check(game.get_node("AnimalHeadSpawner").count_animal_heads() == 1 and hand.held_body == null, "No duplicated animal on crown")
 	_check(game.get_node("RuneSpawner").get_active_runes().is_empty(), "Rune despawns")
@@ -90,9 +127,7 @@ func _run() -> void:
 	_check(game.match_controller.team_scores == scores and scores.teal > 0 and is_equal_approx(game.match_controller.match_time_remaining, clock), "No local score or clock drift")
 	_check(actor.global_position.distance_to(position) < 0.01 and rig.get_upper_body().global_position.distance_to(upper) < 0.01, "No local physics drift")
 	_check(not game.get_node("BotBrain").is_physics_processing() and not game.is_physics_processing(), "No local BOT or wear simulation")
-	var impacts := []
 	var bursts := []
-	actor.lunge_hit.connect(func(_source, _target, speed): impacts.append(speed))
 	game.impact_confirmed.connect(func(_source, _target, speed): bursts.append(speed))
 	reader.apply(game, dropped)
 	reader.apply(game, dropped)
@@ -105,12 +140,13 @@ func _run() -> void:
 	reader.interpolate(0.1)
 	await physics_frame
 	_check(impacts == [18.0], "Later frames with repeated hits do not replay impacts")
+	_check(effects.size() == 3 and effects.back() == ["double", game.player, actor], "Double drop replays once even with repeated snapshots")
+	_check(cues.count(&"cheer") == 1 and cues.count(&"block") == 1, "Replica crowd and guard sound once")
 	_check(game.get_node("AnimalHeadSpawner").count_animal_heads() == 8, "All eight heads survive a missed snapshot")
 	var hand_pose := rig.get_hand_body("left").global_transform
 	_check(hand_pose.origin.distance_to(pose.origin) < 0.01 and hand_pose.basis.y.distance_to(pose.basis.y) < 0.002, "Moving hand physics pose")
 	game.free()
-	# Let the audio thread release the impact and drop playbacks before quitting.
-	await create_timer(0.15).timeout
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for reason in failures:
 		push_error(reason)
 	print("WORLD REPLICA PASSED" if failures.is_empty() else "WORLD REPLICA FAILED")
@@ -123,11 +159,6 @@ func _wire(snapshot: Array) -> Array:
 	var data: Array = Wire.read_message(packet)[3]
 	_check(Wire.valid_payload("state", data, 1), "Accept well formed snapshot")
 	_check(not Wire.valid_payload("state", [0, []], 1), "Reject truncated snapshot")
-	_check(not Wire.valid_payload("welcome", [1, "test", [0, 1, 1]], -1), "Reject duplicate seats")
-	_check(not Wire.valid_payload("welcome", [0, "test", [0]], -1), "LAN must reserve P1 for the host")
-	_check(Wire.valid_payload("welcome", [0, "test", [0]], -1, 1), "Spectator host must free P1")
-	_check(Wire.valid_payload("welcome", [3, "test", [3]], -1, 4), "P4 can join first")
-	_check(not Wire.valid_payload("welcome", [2, "test", [0, 2]], -1, 4), "P4 worker rejected another seat")
 	return data[1]
 
 func _check(ok: bool, reason: String) -> void:

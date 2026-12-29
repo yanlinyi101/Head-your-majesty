@@ -46,8 +46,6 @@ func _world(height: float = 45.0, device: int = 0) -> Node3D:
 	var controller := template.get_node("PlayerController").duplicate()
 	controller.device_id = device
 	world.add_child(controller)
-	# The unentered template creates this helper before _ready can parent it.
-	template.get_node("Player/CatVisual")._tail.free()
 	template.free()
 	for slot in CharacterLoadout.SLOTS:
 		actor.get_node("Loadout").set_part(slot, "eagle")

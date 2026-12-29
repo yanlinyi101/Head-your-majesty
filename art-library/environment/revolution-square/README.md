@@ -1,5 +1,14 @@
 # 巴黎革命广场 · 纸偶剧场场景
 
+## 2026-12-29 场景候选版
+
+- [广场布景](../../../assets/environment/revolution-square/props/square-dressing.glb)包含街灯、彩旗、果树、摊位和高台饰件。运行 `blender --background --python tools/build_square_dressing.py` 可重建三个顶点着色网格。河岸组随保龄球模式隐藏。彩旗的 UV.x 控制风吹幅度，固定边为零。
+- [王冠与月桂嵌花](../../../assets/environment/revolution-square/court_inlay.svg)由[铺装材质](../../../assets/environment/revolution-square/square_paving.gdshader)直接绘在地面。原 V2 模型保留，Godot 隐藏其悬起的砖块和旧边线。
+- [三脚架相机](../../../assets/environment/revolution-square/props/mahogany-camera.res)、[合照地毯](../../../assets/environment/revolution-square/props/portrait-carpet.res)和[交付雕像](../../../assets/environment/revolution-square/props/royal-bust.res)使用 Godot ArrayMesh。[本机建模源文件](source/royal-objectives-2026-12-29.zip)可解压到 `artifacts/square-finish/objectives/`，先用带 NumPy 的 Python 执行 `model.py`，再在项目根目录运行 `godot --headless --script res://artifacts/square-finish/objectives/pack.gd -- mahogany-camera portrait-carpet royal-bust`。
+- [本机 13 组机位对比](../../../artifacts/square-finish/review.html) · [验收记录](../../../docs/scene-polish-2026-12-29.md)
+
+## V2 原始场景
+
 2026-11-27 更新。依据[概念图 V1](references/revolution-square-concept-v1.png)搭建场景，五个 Tripo 补件已归档并完成八处安装，另存为可编辑 **V2**，现已引用到共用 `Arena.tscn` 的 Main / TeamMain 试玩。上层告示柱与下层旗柱见下方“场内互动柱”。V1 与下载原件保留。
 
 中央断头台已在 Godot 场景中换为 Tripo 精修件。保留彩绘木架、红金帷幔和原有的蓝色斜边，帷幔下补全双面金属板。原稿 4,860,620 个三角面，试玩版 52,268 个三角面、三张 2K 贴图。新件挂在 `FrameCollision/GuillotineVisual`，原整场导出里的 `PROP_WoodFrame` 由场景覆盖隐藏。[原稿](source/tripo/guillotine/guillotine-original.glb) · [可编辑 Blender](source/tripo/guillotine/guillotine-repaired.blend) · [游戏 GLB](../../../assets/environment/revolution-square/props/guillotine.glb) · [正面](../../../artifacts/guillotine-scenery/guillotine-blade-front.png) · [背面](../../../artifacts/guillotine-scenery/guillotine-blade-back.png)

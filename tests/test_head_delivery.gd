@@ -10,6 +10,10 @@ func _run() -> void:
 	await scene_changed
 	var game := current_scene
 	var desk := game.get_node("RoundObjective")
+	var cues: Array[StringName] = []
+	game.get_node("MatchAudio").cue_played.connect(func(cue): cues.append(cue))
+	var credits := []
+	game.match_controller.score_changed.connect(func(id, total): credits.append([id, total]))
 	var supplies := game.get_node("AnimalHeadSpawner")
 	var player: CharacterActor = game.player
 	var loadout: CharacterLoadout = player.get_node("Loadout")
@@ -34,9 +38,11 @@ func _run() -> void:
 	await _frames(8)
 	_check(desk.delivered_count == 0 and game.match_controller.team_scores.coral == 0, "A held matching head must not submit")
 	_check(loadout.get_part("head") == "", "Held-only attempt must not equip or consume the head")
+	_check(not cues.has(&"delivery"), "No bell until a worn parcel is accepted")
 	game._equip_animal_head(player, original)
 	await _frames(8)
 	_check(desk.delivered_count == 1 and game.match_controller.team_scores.coral == 1, "A worn matching head should auto-submit in the yellow circle")
+	_check(cues.count(&"delivery") == 1 and cues.count(&"equip") == 1, "Distinct head attachment and counter confirmation")
 	_check(supplies.count_animal_heads() == 8, "Refill the spent parcel even if the next order is already on the field")
 	_check(desk.get_node("InstalledHead").visible and loadout.get_part("head") == "", "The delivered head should appear on the statue")
 
@@ -89,12 +95,15 @@ func _run() -> void:
 	_check(desk.try_deliver(player) and desk.delivered_count == 3, "Only the worn head is consumed, even with both hands full")
 	_check(hand.is_holding(left_parcel) and right.is_holding(right_parcel), "Delivering leaves both grips intact")
 	_check(not desk.try_deliver(player), "A spent order cannot be satisfied twice")
-	game.match_controller.finish_match()
+	_check(cues.count(&"delivery") == 3, "Only accepted orders ring the bell")
+	var result: Dictionary = game.match_controller.finish_match()
 	loadout.set_part("head", desk.requested_species)
 	rig.set_raised(true)
 	_check(not desk.try_deliver(player), "No handoffs after the final whistle")
+	_check(credits == [["player", 1], ["player", 2], ["player", 3]] and result.scores.player == 3, "Only delivered orders credit their wearer, once each, with the running total")
 	game.queue_free()
 	await game.tree_exited
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
 	if failures.is_empty():

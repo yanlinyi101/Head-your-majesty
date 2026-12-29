@@ -8,9 +8,10 @@ const PhotoZone := preload("res://scripts/game/photo_zone.gd")
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
 const STATION_POSITIONS := [Vector3(-3.3, 0.25, 32), Vector3(0, 0.25, 29.8),
-	Vector3(3.3, 0.25, 32), Vector3(0, 0.25, 34.3)]
+	Vector3(3.3, 0.25, 31.7), Vector3(-0.72, 0.25, 34.3)]
 const SUPPLIES := [Vector3(-4.1, 1.2, 30.6), Vector3(4.1, 1.2, 30.6),
-	Vector3(-4.1, 1.2, 34.1), Vector3(4.1, 1.2, 34.1)]
+	Vector3(-4.1, 1.2, 34.1), Vector3(4.1, 1.2, 34.1),
+	Vector3(-4.1, 1.2, 32.35), Vector3(4.1, 1.2, 32.35)]
 @onready var game := get_parent()
 @onready var rules: MatchController = $"../MatchController"
 @onready var spawner := $"../AnimalHeadSpawner"
@@ -34,8 +35,8 @@ func _ready() -> void:
 		meter.configure(capture_viewport)
 		$PhotoOverlay/Review/Print/Photo.texture = capture_viewport.get_texture()
 	_move_frame_to_station()
-	for location: Vector3 in SUPPLIES:
-		_supply(location)
+	for i in game.team_size * 2:
+		_supply(SUPPLIES[i])
 	rules.match_finished.connect(_on_finished)
 	game.ready.connect(_bind_review_layout, CONNECT_ONE_SHOT)
 
@@ -66,7 +67,7 @@ func _physics_process(delta: float) -> void:
 			_move_frame_to_station()
 			_countdown = SETUP_SECONDS
 			if spawner.count_animal_heads() < spawner.MAX_HEADS and spawner.nearest_loose_head(_station_position()) == null:
-				_supply(SUPPLIES[_supply_index % SUPPLIES.size()])
+				_supply(SUPPLIES[_supply_index % (game.team_size * 2)])
 		return
 	var previous := ceili(_countdown)
 	_countdown = maxf(0.0, _countdown - delta)
@@ -109,31 +110,35 @@ func _process(_delta: float) -> void:
 		return
 	# Visual rigs have finished posing for this draw. Both viewports expose
 	# this frame, regardless of how many physics ticks precede the next one.
-	var teams: Array[String] = []
+	var participants: Array[String] = []
 	var subjects: Array[Dictionary] = []
 	for actor: CharacterActor in game.actors:
 		if actor.is_carrier or actor.get_node("Loadout").get_part("head") == "":
 			continue
 		var parts: Dictionary = actor.get_node("CatVisual").get_photo_parts()
 		if PhotoZone.overlaps(parts, _station_position(), FRAME_HALF_SIZE + LINE_HALF_WIDTH):
-			teams.append(actor.team_id)
+			participants.append(actor.participant_id)
 			subjects.append(parts)
 	capture_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if not subjects.is_empty():
 		meter.expose(capture_viewport.get_camera_3d(), subjects)
-	RenderingServer.frame_post_draw.connect(_develop_photo.bind(teams), CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(_develop_photo.bind(participants), CONNECT_ONE_SHOT)
 	$Shutter.play()
 
-func _develop_photo(teams: Array[String]) -> void:
+func _develop_photo(participants: Array[String]) -> void:
 	if not _shutter_pending or not is_inside_tree():
 		return
 	var tally := {"coral": 0, "teal": 0}
-	if not teams.is_empty():
-		var points: PackedInt32Array = meter.read_points(teams.size())
-		for i in teams.size():
-			tally[teams[i]] += points[i]
+	var contributions := {"coral": {}, "teal": {}}
+	if not participants.is_empty():
+		var points: PackedInt32Array = meter.read_points(participants.size())
+		for i in participants.size():
+			var id := participants[i]
+			var team: String = rules.participant_teams[id]
+			contributions[team][id] = points[i]
+			tally[team] += points[i]
 	for team: String in tally:
-		rules.award_objective_points(team, tally[team])
+		rules.award_objective_points(team, tally[team], contributions[team])
 	_shutter_pending = false
 	_photo_count += 1
 	_last_tally = "珊瑚 +%d　 青绿 +%d" % [tally.coral, tally.teal]
@@ -163,7 +168,7 @@ func process_bot(brain, _delta: float) -> void:
 				actor.set_move_direction(Vector3.ZERO)
 			return
 	# On alternate shots one teammate contests a currently occupied spot.
-	if _photo_count % 2 == 1 and _countdown < 1.65 and _countdown > 1.25 and actor.participant_id != "bot_2":
+	if _photo_count % 2 == 1 and _countdown < 1.65 and _countdown > 1.25 and actor.participant_id in ["ally_1", "bot_1"]:
 		for other: CharacterActor in game.actors:
 			var offset := other.global_position - _station_position()
 			var near_mark := absf(offset.x) <= FRAME_HALF_SIZE.x and absf(offset.z) <= FRAME_HALF_SIZE.y
@@ -177,6 +182,8 @@ func process_bot(brain, _delta: float) -> void:
 	var slot := Vector3(-1.25, 0, 0.65) if actor.team_id == "coral" else Vector3(0.15, 0, -0.8)
 	if actor.participant_id == "bot_2":
 		slot = Vector3(1.65, 0, 0.65)
+	elif actor.participant_id in ["ally_2", "bot_3"]:
+		slot = Vector3(-2.0 if actor.team_id == "coral" else 2.0, 0, -1.2)
 	var destination := _station_position() + slot
 	if (destination - actor.global_position).slide(Vector3.UP).length_squared() < 0.32:
 		actor.set_move_direction(Vector3.ZERO)
@@ -191,3 +198,4 @@ func _on_finished(_result: Dictionary) -> void:
 	review.hide()
 	$PhotoOverlay/Flash.hide()
 	$Countdown.stop()
+	$Shutter.stop()

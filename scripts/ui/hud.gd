@@ -74,6 +74,7 @@ func enable_telecast(game: Node) -> void:
 	_strip.stage = "练习场" if _practice_mode else "夺王头决赛"
 	if _bowling_mode:
 		_strip.stage = "皇家保龄球"
+		_strip.bowling = true
 	elif _objective_mode != "":
 		_strip.stage = "皇家合照" if _objective_mode == "photo" else "断头快递"
 	elif not _team_mode and not _practice_mode:
@@ -81,6 +82,7 @@ func enable_telecast(game: Node) -> void:
 		_strip.left_name = "玩家"
 		_strip.right_name = "对手"
 	elif _team_mode:
+		_strip.goal = int(_team_target_score)
 		_strip.target = "先到 %d" % int(_team_target_score)
 	_strip.practice = _practice_mode
 	$Root.add_child(_strip)
@@ -98,7 +100,7 @@ func enable_telecast(game: Node) -> void:
 		_personal.name = "PlayerOverlay"
 		$Root.add_child(_personal)
 		$Root.move_child(_personal, 1)
-		_personal.setup(game, game.player)
+		_personal.setup(game, game.get_node("PlayerController"))
 	$Root/PromptCard.add_theme_stylebox_override("panel", _telecast_style())
 	_reward_card.add_theme_stylebox_override("panel", _telecast_style())
 	prompt_label.add_theme_font_override("font", TV.font())

@@ -5,6 +5,7 @@ const Flow := preload("res://scripts/game/playtest_flow.gd")
 var net: Node
 var role: String
 var count: int
+var team_size: int
 var failed := false
 var impaired := false
 
@@ -35,6 +36,10 @@ func _click(label: String) -> void:
 func _run() -> void:
 	role = OS.get_cmdline_user_args()[0]
 	count = int(OS.get_cmdline_user_args()[1])
+	team_size = 3 if count == 6 else 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--team-size="):
+			team_size = int(arg.get_slice("=", 1))
 	net = root.get_node("OnlineSession")
 	impaired = OS.get_cmdline_user_args().has("impaired") and role.begins_with("player")
 	if impaired:
@@ -47,10 +52,17 @@ func _run() -> void:
 	await _capture("online")
 	if role == "host":
 		_click("局域网建房")
+		_check(net.team_size == 2, "default team size")
+		if team_size != 2:
+			_click("%dv%d" % [team_size, team_size])
+		_check(net.team_size == team_size, "host could not select team size")
 		print("ROOM READY")
 		await _until(func(): return net.seats.size() == count, "all seats")
 		await _capture("room")
-		if count == 4:
+		if count >= 4:
+			net.set_team_size(1)
+			_check(net.team_size == team_size, "shrank past an occupied seat")
+		if count == team_size * 2:
 			print("FULL ROOM")
 			await create_timer(2.5).timeout
 		_click("开始比赛")
@@ -65,8 +77,11 @@ func _run() -> void:
 			_pass()
 			return
 		await _until(func(): return net.seat > 0, "assigned")
+		_check(net.team_size == team_size, "wrong room size on join")
+		net.set_team_size(1 if team_size != 1 else 3)
+		_check(net.team_size == team_size, "guest changed the room size")
 		if role == "rotation":
-			_check(net.seat == 3 and net.round_id == 2, "fifth player did not take the vacant seat")
+			_check(net.seat == count - 1 and net.round_id == 2, "new player did not take the vacant seat")
 			await _until(func(): return net.phase == net.Phase.OFF, "host departure")
 			_pass()
 			return
@@ -82,6 +97,10 @@ func _run() -> void:
 		game.king_head.loosened.connect(func(id): events.append("drop " + id))
 		game.king_head.reset_to_center.connect(func(): events.append("reset"))
 		_check(room == net.session_id and original_seat == net.seat, "room or seat changed")
+		_check(game.actors.size() == team_size * 2, "wrong roster size")
+		for i in game.actors.size():
+			_check(game.actors[i].team_id == ("coral" if i % 2 == 0 else "teal"), "wrong team")
+			_check(game.actors[i].is_bot == (not net.seats.has(i)), "wrong BOT assignment")
 		_check(players.members.size() == 1 and players._viewports.is_empty(), "split view")
 		_check(root.get_camera_3d() == players._camera_for(game.actors[net.seat]), "wrong camera")
 		_check(game.player == game.actors[net.seat] and not game.player.is_bot, "wrong actor")
@@ -99,9 +118,10 @@ func _run() -> void:
 				_check(game.player.desired_direction == Vector3.ZERO, "moved the host")
 				game.actors[1].abilities.state.add_energy(100, {"head":"cat"})
 				_check(game.actors[1].has_meta(&"ultra_wheel_spinning") and not game.hud.has_node("Root/UltraWheel_bot_1"), "remote wheel on host")
-			if number == 2 and count == 4:
-				await _until(func(): return net.seats.size() == 3, "dropout")
-				_check(game.actors[3].is_bot and game.get_node("SecondEnemyBrain").can_process(), "BOT takeover")
+			if number == 2 and count >= 4:
+				await _until(func(): return net.seats.size() == count - 1, "dropout")
+				var replacement: CharacterActor = game.actors[count - 1]
+				_check(replacement.is_bot and players._brain_for(replacement).can_process(), "BOT takeover")
 			await create_timer(1.6 if number == 1 else 0.6).timeout
 			_check(picks.pending.is_empty(), "picks pending")
 			var wearer: CharacterActor = game.actors[1]
@@ -114,7 +134,7 @@ func _run() -> void:
 			game.king_head.attach_to_carrier(wearer.participant_id, wearer)
 			clock.advance_match_time(95.0)
 		else:
-			if number == 2 and net.seat == 3:
+			if number == 2 and count >= 4 and net.seat == count - 1:
 				net.leave()
 				await scene_changed
 				# Let the audio mixer release the two match tracks on early exit.
@@ -142,15 +162,23 @@ func _run() -> void:
 			_click("同房再战" if number == 1 else "返回房间")
 	await _until(func(): return net.phase == net.Phase.ROOM and current_scene != null and current_scene.scene_file_path == Flow.MENU, "return to room")
 	_check(current_scene._online.visible, "missing lobby")
+	_check(net.team_size == team_size, "room size lost on return")
+	if count == 2:
+		var next_size := 1 if team_size == 3 else 3
+		if role == "host":
+			await create_timer(0.65).timeout
+			_click("%dv%d" % [next_size, next_size])
+		await _until(func(): return net.team_size == next_size, "synchronized team size")
 	if role == "host":
-		if count == 4:
+		if count >= 4:
 			print("VACANCY")
-			await _until(func(): return net.seats.size() == 4, "fifth player rotation")
+			await _until(func(): return net.seats.size() == count, "player rotation")
 		await create_timer(0.65).timeout
 		_click("解散房间")
 	else:
 		await _until(func(): return net.phase == net.Phase.OFF, "host departure")
 		_check(net.status.contains("房主"), "no disconnect message")
+	_check(net.team_size == 2, "leaving did not reset default size")
 	_pass()
 
 func _delayed_packet(peer: int, data: PackedByteArray) -> void:

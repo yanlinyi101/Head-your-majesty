@@ -34,7 +34,7 @@ const TEAM_TUNIC_SHADER := preload("res://shaders/team_jester_tunic.gdshader")
 @onready var _paws: Array[MeshInstance3D] = [
 	find_child("CatPawL", true, false), find_child("CatPawR", true, false)
 ]
-var _tail := SpringBoneSimulator3D.new()
+@onready var _tail := SpringBoneSimulator3D.new()
 
 var _torso_to_actor: Transform3D
 var _bones: Array[int] = []

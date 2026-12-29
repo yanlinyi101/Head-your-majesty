@@ -47,7 +47,7 @@ func try_deliver(actor: CharacterActor) -> bool:
 	$Status.text = "%s  +1" % _last_team
 	$Status.modulate = Color("ff997e") if actor.team_id == "coral" else Color("72e5d9")
 	_set_requested_species(CharacterLoadout.SPECIES[delivered_count % CharacterLoadout.SPECIES.size()])
-	rules.award_objective_points(actor.team_id, 1)
+	rules.award_objective_points(actor.team_id, 1, {actor.participant_id: 1})
 	return true
 
 func _at_counter(actor: CharacterActor) -> bool:

@@ -75,8 +75,12 @@ func _physics_process(delta: float) -> void:
 		# A head knocked off a character enters through the normal match code.
 		if not head.has_meta("bowling_speed"):
 			_prepare_ball(head)
-		head.set_meta("bowling_speed", Vector2(head.linear_velocity.x, head.linear_velocity.z).length())
-		if is_ball_held(head):
+		var speed := Vector2(head.linear_velocity.x, head.linear_velocity.z).length()
+		head.set_meta("bowling_speed", speed)
+		var held := is_ball_held(head)
+		if held or speed < MIN_ROLL_SPEED:
+			head.remove_meta("bowling_striker")
+		if held:
 			continue
 		for actor: CharacterActor in game.actors:
 			if actor.is_lunging():
@@ -106,6 +110,7 @@ func _try_strike(actor: CharacterActor, head: AnimalHead) -> void:
 	head.apply_central_impulse((shot - horizontal) * head.mass)
 	var radius: float = head.get_node("CollisionShape3D").shape.radius
 	head.angular_velocity = Vector3.UP.cross(shot) / radius
+	head.set_meta("bowling_striker", actor.participant_id)
 	game.impact_confirmed.emit(actor, head, shot.length())
 
 func is_ball_held(head: AnimalHead) -> bool:
@@ -167,6 +172,7 @@ func _restock(heads: Array[AnimalHead]) -> void:
 		if not space.intersect_shape(query, 1).is_empty():
 			continue
 		if stray != null:
+			stray.remove_meta("bowling_striker")
 			stray.drop_origin = spot
 			stray.recover_from_out_of_bounds()
 		else:
@@ -211,7 +217,7 @@ func _on_ball_contact(body: Node, head: AnimalHead) -> void:
 	var radius: float = head.get_node("CollisionShape3D").shape.radius
 	if maxf(speed, head.get_meta("bowling_speed")) < MIN_ROLL_SPEED or head.global_position.y > LANE_ORIGIN.y + radius + 0.38:
 		return
-	_knock_guard(pin, head.global_position)
+	_knock_guard(pin, head.global_position, head.get_meta("bowling_striker", ""))
 
 func _on_pin_contact(body: Node, source: RigidBody3D) -> void:
 	if rules._finished or not body is RigidBody3D or not _pins.has(body) or not source.get_meta("knocked", false):
@@ -220,15 +226,16 @@ func _on_pin_contact(body: Node, source: RigidBody3D) -> void:
 	var impact_speed := source.linear_velocity.length() + source.angular_velocity.length() * 0.5
 	if impact_speed < 0.35:
 		return
-	_knock_guard(target, source.global_position)
+	_knock_guard(target, source.global_position, source.get_meta("bowling_striker"))
 
-func _knock_guard(pin: RigidBody3D, impact_from: Vector3) -> void:
+func _knock_guard(pin: RigidBody3D, impact_from: Vector3, striker_id: String) -> void:
 	if pin.get_meta("knocked") or pin.collision_layer == 0:
 		return
 	pin.set_meta("knocked", true)
+	pin.set_meta("bowling_striker", striker_id)
 	_reset_at = _elapsed + RESET_SECONDS
 	_tip_guard.call_deferred(pin, impact_from)
-	rules.award_bowling_pin(pin.get_meta("team_id"))
+	rules.award_bowling_pin(pin.get_meta("team_id"), striker_id)
 
 func _tip_guard(pin: RigidBody3D, ball_position: Vector3) -> void:
 	var direction := pin.global_position - ball_position
@@ -257,6 +264,7 @@ func _reset_all_pins() -> void:
 		pin.linear_velocity = Vector3.ZERO
 		pin.angular_velocity = Vector3.ZERO
 		pin.set_meta("knocked", false)
+		pin.remove_meta("bowling_striker")
 
 func _release_blocked_pins() -> void:
 	for pin: RigidBody3D in _pins:

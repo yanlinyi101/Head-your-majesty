@@ -35,6 +35,7 @@ var event_log: EventLog
 @onready var round_objective := get_node_or_null("RoundObjective")
 
 var actors: Array[CharacterActor] = []
+var team_size := PlaytestFlow.DEFAULT_TEAM_SIZE
 var spawn_positions: Dictionary = {}
 var _reset_requested := false
 var local_players: Node
@@ -47,16 +48,45 @@ var _stage_result: Dictionary = {}
 
 func _enter_tree() -> void:
 	if team_mode:
+		var session := get_node_or_null("/root/OnlineSession")
+		if session != null and session.phase == session.Phase.LOADING:
+			online = session
+			team_size = online.team_size
+		elif get_tree().has_meta(STAGE_HANDOFF):
+			team_size = get_tree().get_meta(STAGE_HANDOFF).get("team_size", PlaytestFlow.DEFAULT_TEAM_SIZE)
+		if team_size == 1:
+			for path in ["AllyBrain", "SecondEnemyBrain", "ally_1", "bot_2"]:
+				get_node(path).free()
+			if $MatchController.match_mode == "bowling":
+				$Player.position = Vector3(-11, 1.4, 34)
+				$Bot.position = Vector3(11, 1.4, 34)
+		elif team_size == 3:
+			_add_third_member("ally_2", $Player, $ally_1)
+			_add_third_member("bot_3", $Bot, $bot_2)
 		for child in get_children():
 			if child is CharacterActor:
 				var loadout := child.get_node("Loadout") as CharacterLoadout
 				for slot in CharacterLoadout.SLOTS:
 					loadout.set_part(slot, "")
 
+func _add_third_member(id: String, first: CharacterActor, second: CharacterActor) -> void:
+	var actor: CharacterActor = preload("res://scenes/Character.tscn").instantiate()
+	actor.name = id
+	actor.participant_id = id
+	actor.team_id = first.team_id
+	actor.is_bot = true
+	actor.transform = first.transform.interpolate_with(second.transform, 0.5)
+	if $MatchController.match_mode == "delivery":
+		actor.position.z += 2.5
+	add_child(actor)
+	var brain := $BotBrain.duplicate()
+	brain.name = id + "Brain"
+	brain.actor_path = NodePath("../" + id)
+	add_child(brain)
+
 func _ready() -> void:
-	var session := get_node_or_null("/root/OnlineSession")
-	if team_mode and session != null and session.phase == session.Phase.LOADING:
-		online = session
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	event_log = EventLog.new()
 	add_child(event_log)
 	if team_mode:
@@ -75,6 +105,8 @@ func _ready() -> void:
 		match_controller.add_participant(actor.participant_id, actor.team_id if team_mode else "")
 		# Replicas replay this signal with the gameplay callback disconnected.
 		actor.lunge_hit.connect(impact_confirmed.emit)
+		actor.abilities.ram_crab.skill_hit.connect(impact_confirmed.emit)
+		actor.abilities.ram_crab.contact_blocked.connect(_show_block)
 		actor.lunge_hit.connect(_on_lunge_hit)
 		actor.lunge_started.connect(_on_lunge_started)
 		actor.lunge_blocked.connect(_on_lunge_blocked)
@@ -99,7 +131,7 @@ func _ready() -> void:
 		match_controller.set_process(false)
 		hud.set_practice_mode()
 	elif team_mode:
-		hud.configure_team_display({"coral": "珊瑚队", "teal": "青绿队"}, {"player": "你", "ally_1": "队友", "bot_1": "敌方1", "bot_2": "敌方2"})
+		hud.configure_team_display({"coral": "珊瑚队", "teal": "青绿队"}, {"player": "你", "ally_1": "队友1" if team_size == 3 else "队友", "ally_2": "队友2", "bot_1": "敌方1", "bot_2": "敌方2", "bot_3": "敌方3"})
 		if match_controller.match_mode == "bowling":
 			hud.configure_bowling_display()
 		elif round_objective != null:
@@ -150,9 +182,7 @@ func _ready() -> void:
 			add_child(pause_menu)
 
 func _on_score_changed(_participant_id: String, _score: int) -> void:
-	if team_mode:
-		hud.set_team_scores(match_controller.team_scores, MatchController.TEAM_TARGET_SCORE)
-	else:
+	if not team_mode:
 		hud.set_scores(match_controller.scores)
 
 func _switch_play_mode() -> void:
@@ -192,7 +222,7 @@ func _save_stage_handoff(winners: Dictionary) -> void:
 		for member: Dictionary in local_players.members:
 			if member.device_id >= 0:
 				seats.append({"device": member.device_id, "actor": NodePath(member.actor.name)})
-	get_tree().set_meta(STAGE_HANDOFF, {"winners": winners.duplicate(), "seats": seats})
+	get_tree().set_meta(STAGE_HANDOFF, {"winners": winners.duplicate(), "seats": seats, "team_size": team_size})
 
 func _discard_stage_handoff() -> void:
 	if get_tree().has_meta(STAGE_HANDOFF):
@@ -624,20 +654,36 @@ func _actor_by_id(participant_id: String) -> CharacterActor:
 	return null
 
 func _show_impact(attacker: CharacterActor, target: Node3D, speed: float) -> void:
+	if target is CharacterActor and (online == null or online.hosting):
+		match_controller.record_contact(attacker.participant_id, target.participant_id, false)
+	_spawn_contact_effect(attacker, target, speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD, false)
+
+func _show_block(attacker: CharacterActor, defender: CharacterActor) -> void:
+	if online == null or online.hosting:
+		match_controller.record_contact(attacker.participant_id, defender.participant_id, true)
+	_spawn_contact_effect(attacker, defender, false, true)
+
+func _spawn_contact_effect(attacker: CharacterActor, target: Node3D, heavy: bool, blocked: bool) -> void:
 	if match_controller._finished:
 		return
-	var heavy := speed >= Tuning.KNOCKOFF_IMPACT_THRESHOLD
 	var burst := ImpactBurstScene.instantiate() as MeshInstance3D
+	if blocked:
+		burst.name = "GuardFlash"
 	add_child(burst)
-	# Stay on the defender even when the contact came from a thrown head.
-	burst.global_position = target.global_position + (attacker.global_position - target.global_position).limit_length(0.32)
+	# Flash on the near side of the target, even for a long-range throw.
+	var travel := target.global_position - attacker.global_position
 	if target is CharacterActor:
-		burst.global_position.y += 0.32
+		var body := target.get_node("CollisionShape3D").shape as CapsuleShape3D
+		burst.global_position = target.global_position - (travel * 0.5).limit_length(body.radius) + Vector3.UP * 0.18
+	else:
+		burst.global_position = target.global_position - travel.limit_length(0.32)
 	var material := burst.material_override as ShaderMaterial
 	material.set_shader_parameter("heavy", heavy)
+	material.set_shader_parameter("blocked", blocked)
+	material.set_shader_parameter("travel", travel.normalized())
 	material.set_shader_parameter("accent", Color("f97964") if attacker.team_id == "coral" else Color("67d3c7"))
 	var tween := burst.create_tween()
-	tween.tween_property(material, "shader_parameter/progress", 1.0, 0.29 if heavy else 0.19)
+	tween.tween_property(material, "shader_parameter/progress", 1.0, 0.25 if heavy or blocked else 0.17)
 	tween.tween_callback(burst.queue_free)
 
 func _on_lunge_hit(attacker: CharacterActor, target: CharacterActor, impact: float) -> void:

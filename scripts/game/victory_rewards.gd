@@ -1,5 +1,7 @@
 extends Node
 
+signal activated(actor: CharacterActor, mode: String)
+
 const Bowling := preload("res://scripts/game/bowling_roll_reward.gd")
 const Delivery := preload("res://scripts/game/delivery_throw_reward.gd")
 const Photo := preload("res://scripts/game/photo_freeze_reward.gd")
@@ -45,6 +47,7 @@ func activate(actor: CharacterActor, mode: String) -> bool:
 			if _armed.has(actor):
 				return false
 			_armed[actor] = true
+			activated.emit(actor, mode)
 			return true
 		"delivery":
 			if actor.is_carrier or not Delivery.launch(game, actor):
@@ -61,6 +64,7 @@ func activate(actor: CharacterActor, mode: String) -> bool:
 				if not other.is_bot:
 					game._set_member_feedback(other, message)
 	_start_charge(actor, mode)
+	activated.emit(actor, mode)
 	return true
 
 func consume_roll(attacker: CharacterActor, target: CharacterActor) -> bool:

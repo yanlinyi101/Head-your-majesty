@@ -6,6 +6,8 @@ var game: Node
 var player: CharacterActor
 var ally: CharacterActor
 var enemies: Array[CharacterActor] = []
+var skill_hits := []
+var blocks := []
 var failures: Array[String] = []
 var checks := 0
 
@@ -17,6 +19,8 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	player = game.player
+	player.abilities.ram_crab.skill_hit.connect(func(source, target, speed): skill_hits.append([source, target, speed]))
+	player.abilities.ram_crab.contact_blocked.connect(func(source, target): blocks.append([source, target]))
 	for brain in get_nodes_in_group("bot_brains"):
 		brain.set_physics_process(false)
 	for controller in get_nodes_in_group("player_controller"):
@@ -31,6 +35,7 @@ func _run() -> void:
 	await _charge()
 	await _throw()
 	game.free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("PASS test_ram_crab_abilities (%d real-scene checks)" % checks)
 	else:
@@ -60,12 +65,14 @@ func _ordinary() -> void:
 	_check(enemies[0].velocity.z < -6.0 and enemies[0].action_state == CharacterActor.ActionState.FALLEN, "Front opponent not knocked forward")
 	_check(enemies[1].action_state == CharacterActor.ActionState.STANDING and ally.action_state == CharacterActor.ActionState.STANDING, "Front sweep hit rear target or teammate")
 	_check(player.request_head_grab() and enemies[1].velocity.z > 6.0 and not player.request_head_grab(), "Rear kick direction or cooldown")
+	_check(skill_hits == [[player, enemies[0], 9.0], [player, enemies[1], 10.5]], "One impact per sweep and kick at the horizontal strike speed")
 	loadout.equip_limb_pair("fore", "crab")
 	player.abilities.request_fore_skill("left")
 	enemies[0].global_position = player.global_position + Vector3.LEFT
 	enemies[1].global_position = player.global_position + Vector3.RIGHT
 	var crab: Node = player.abilities.ram_crab
 	_check(not crab.block_contact(enemies[1]) and crab.block_contact(enemies[0]) and not crab.block_contact(enemies[0]), "Guard must block its own side once")
+	_check(blocks == [[enemies[0], player]] and skill_hits.size() == 2, "Only successful blocks get feedback and do not count as hits")
 	await _arrange(Vector3.FORWARD * 10, Vector3.BACK * 10, Vector3.RIGHT * 10)
 	loadout.equip_limb_pair("hind", "crab")
 	var initial_x := player.position.x
@@ -101,8 +108,15 @@ func _charge() -> void:
 	await _frames(6)
 	_check(player.can_act(), "Wall stun outlasted half a second")
 	wall.free()
+	_check(skill_hits.size() == 2, "An empty charge and a wall stop must not score a character hit")
+	await _arrange(Vector3.FORWARD * 3.0, Vector3.RIGHT * 10, Vector3.BACK * 10)
+	player.abilities.forward_held = true
+	_activate("ram")
+	await _frames(22)
+	_check(skill_hits.size() == 3 and skill_hits.back()[1] == enemies[0] and skill_hits.back()[2] > 9.0, "Charge reports one contact with its victim")
 
 func _throw() -> void:
+	skill_hits.clear()
 	await _arrange(Vector3.LEFT * 1.65, Vector3.RIGHT * 1.65, Vector3.RIGHT * 2.3 + Vector3.BACK * 1.1)
 	game.king_head.mark_landed()
 	game._wear_head(enemies[0])
@@ -113,8 +127,10 @@ func _throw() -> void:
 	_check(enemies[0].has_meta("held_by_crab") and enemies[1].has_meta("held_by_crab") and not ally.has_meta("held_by_crab"), "Did not reserve two enemy actors")
 	await _frames(13)
 	_check(enemies[0].global_position.y > start_height + 0.4 and not enemies[1].can_interact(), "Whole actors did not rise and stay held")
+	_check(skill_hits.is_empty(), "Holding the victims does not count as a throw")
 	await _frames(13)
 	for victim in enemies:
+		_check(skill_hits.count([player, victim, 13.0]) == 1, "Each thrown actor gets a single impact")
 		_check(not victim.has_meta("held_by_crab") and victim.velocity.z < -7.0, "Throw did not launch full actor: %s %s" % [victim.name, victim.velocity])
 	_check(not enemies[0].is_carrier and game.king_head.state == HeadSystem.State.LOOSE, "Thrown wearer retained the king head")
 	_check(enemies[1].get_node("Loadout").get_part("head") == "" and get_nodes_in_group("animal_heads").any(func(h): return h.species == "ram"), "Thrown animal head did not become a loose rigid body")

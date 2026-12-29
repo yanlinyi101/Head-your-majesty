@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_check(target.action_state == CharacterActor.ActionState.GETTING_UP or target.action_state == CharacterActor.ActionState.STANDING, "Target recovers after rolling")
 	game.free()
 	await _verify_team_collision()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)

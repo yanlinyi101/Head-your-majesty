@@ -14,6 +14,7 @@ var _cue_remaining := 0.0
 var _opening_done := false
 var _last_contest := false
 var _last_match_point := false
+var _showing_distance := false
 var _opening_skip_available := true
 var _opening_elapsed := 0.0
 
@@ -72,6 +73,8 @@ func _bind_match() -> void:
 		match_controller.match_finished.connect(show_result)
 		if mode == "bowling" and match_controller.has_signal("team_score_changed"):
 			match_controller.team_score_changed.connect(_on_bowling_score_changed)
+		elif mode == "crown":
+			match_controller.team_score_changed.connect(_update_distance)
 	if spectator != null and spectator.has_signal("reaction_started"):
 		spectator.reaction_started.connect(_on_spectator_reaction)
 	if is_instance_valid(game.local_players):
@@ -164,16 +167,19 @@ func show_match_event(kind: String, payload: Dictionary = {}) -> void:
 	if rematch_available or _match_mode() != "crown":
 		return
 	_opening_skip_available = false
-	var scores: Dictionary = payload.get("team_scores", {})
-	var tally := ""
-	if not scores.is_empty():
-		tally = "  珊瑚 %d  ·  青绿 %d" % [int(scores.get("coral", 0)), int(scores.get("teal", 0))]
+	_showing_distance = kind == "match_point"
 	match kind:
-		"first_crown": _show_cue("首冠！", _first_crown_text(payload) + tally, 1.6)
-		"contest": _show_cue("争持！", _contest_text() + "，合法性暂停" + tally, 1.6)
-		"match_point": _show_cue("赛点！", _match_point_text() + tally, 1.8)
-		"reversal": _show_cue("反超！", "领先队伍已经易手" + tally, 1.5)
-		"drop": _show_cue("掉冠！", "注意地上的国王头，马上反抢" + tally, 1.4)
+		"first_crown": _show_cue("首冠！", _first_crown_text(payload), 1.6)
+		"contest": _show_cue("争持！", _contest_text() + "，合法性暂停", 1.6)
+		"match_point": _show_cue("赛点！", _match_point_text(), 1.8)
+		"reversal":
+			var scores: Dictionary = payload.team_scores
+			_show_cue("珊瑚队反超！" if scores.coral > scores.teal else "青绿队反超！", "守住王冠，继续拉开分差", 1.25)
+		"drop": _show_cue("掉冠！", "注意地上的国王头，马上反抢", 1.4)
+
+func _update_distance(_team: String, _score: int) -> void:
+	if _showing_distance and _cue_remaining > 0:
+		_show_cue("赛点！", _match_point_text(), _cue_remaining)
 
 func show_result(result: Dictionary) -> void:
 	rematch_available = true
@@ -191,9 +197,14 @@ func show_result(result: Dictionary) -> void:
 		current_cue = "%s\n%s · %s" % [title, tally, reason]
 	var game := get_parent()
 	if game != null and game.get("hud") != null:
-		_add_rematch_to_hud(game.hud)
 		# Leave the actors visible for their curtain call. Enter/F5 work immediately.
 		var shade: Control = game.hud.result_shade
+		var board := preload("res://scripts/ui/tv_contributions.gd").new()
+		board.name = "Contributions"
+		shade.add_child(board)
+		shade.move_child(board, 0)
+		board.setup(game, result)
+		_add_rematch_to_hud(game.hud)
 		shade.modulate.a = 0.0
 		create_tween().tween_property(shade, "modulate:a", 1.0, 0.35).set_delay(1.15)
 	_play_result_pose(result)
@@ -215,7 +226,7 @@ func _add_rematch_to_hud(hud: CanvasLayer) -> void:
 		button.name = "RematchButton"
 		button.text = "进入抢头决赛 · Enter" if _match_mode() != "crown" else "再战一局 · Enter / F5"
 		button.set_anchors_preset(Control.PRESET_CENTER)
-		button.position = Vector2(-130.0, 62.0)
+		button.position = Vector2(-130.0, 116.0)
 		button.size = Vector2(260.0, 38.0)
 		button.pressed.connect(_request_rematch)
 		shade.add_child(button)
@@ -281,7 +292,10 @@ func _on_bowling_score_changed(team_id: String, _score: int) -> void:
 		return
 	var team_name := "珊瑚队" if team_id == "coral" else "青绿队"
 	var guard_name := "青绿卫兵" if team_id == "coral" else "珊瑚卫兵"
-	_show_cue(team_name + " +1", guard_name + "倒下", 1.2)
+	var strip: Control = get_parent().hud._strip
+	var pins: int = strip.gains.x if team_id == "coral" else strip.gains.y
+	_opening_skip_available = false
+	_show_cue("%s +%d" % [team_name, pins], guard_name + ("倒下" if pins == 1 else "连倒 %d 瓶" % pins), 1.2)
 
 func _first_crown_text(payload: Dictionary) -> String:
 	var carrier_id := str(payload.get("carrier_id", ""))

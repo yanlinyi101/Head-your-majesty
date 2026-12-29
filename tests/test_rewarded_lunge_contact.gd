@@ -60,6 +60,8 @@ func _run() -> void:
 	if game.victory_rewards.remaining(player, "bowling") < 29.0:
 		return _fail("The successful contact did not start a new personal charge.")
 	print("REWARDED LUNGE CONTACT PASSED: keyboard 4/C, retained miss, crown worn in motion, crown loose at roll end")
+	game.queue_free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	quit(0)
 
 func _press(key: Key) -> void:
