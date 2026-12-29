@@ -1,6 +1,6 @@
 # Steam 好友房与 Windows 分发
 
-2026-12-15 · 适用于快速抢头，Windows x64，最多四人。
+2026-12-29 · Windows x64 快速抢头。默认 2v2，房主可选 1v1 至 3v3，最多六人。当前版本 `2026.12.29.1-net3` 已通过本机局域网回环测试，Steam 实际邀请与跨网仍待验收。
 
 ## 运行和邀请
 
@@ -35,7 +35,7 @@ godot --headless --script tests/test_steam_transport.gd
 .\tools\prepare_steam_playtest.ps1
 ```
 
-脚本仅检查 `artifacts/steam-playtest-2026.12.15/windows` 中的六个非空常规文件，并生成同级 `steampipe` 目录。允许的文件为 `HeadsOffParty.exe`、`HeadsOffParty.pck`、`libgodotsteam.windows.template_release.x86_64.dll`、`steam_api64.dll`、`GodotSteam-LICENSE.md` 和 `EngineNotices.txt`。逐文件映射，不包含通配符、登录信息或 `SetLive`。隔离样包已验证两份脚本的开关与清单，并验证拒绝多余 AppID 文件、缺失告知文件及零编号。
+脚本按项目版本检查 `artifacts/steam-playtest-<版本号>/windows` 中的六个非空常规文件，并生成同级 `steampipe` 目录。允许的文件为 `HeadsOffParty.exe`、`HeadsOffParty.pck`、`libgodotsteam.windows.template_release.x86_64.dll`、`steam_api64.dll`、`GodotSteam-LICENSE.md` 和 `EngineNotices.txt`。逐文件映射，不包含通配符、登录信息或 `SetLive`。隔离样包已验证两份脚本的开关与清单，并验证拒绝多余 AppID 文件、缺失告知文件及零编号。
 
 1. 在授权的 SteamCMD 会话中用 `run_app_build` 加上 `app_build_<PlaytestAppID>_preview.vdf` 的完整路径，核对输出清单。预览只生成日志与清单。
 2. 核实目标与清单后，对 `app_build_<PlaytestAppID>_upload.vdf` 执行同一命令才会上传。上传后仍需在 Steamworks 后台配置 Windows 启动项、核对构建和分支、设置可玩状态，并依后台要求完成审核。[SteamPipe 上传说明](https://partner.steamgames.com/doc/sdk/uploading)

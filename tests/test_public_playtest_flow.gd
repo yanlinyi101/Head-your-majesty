@@ -14,6 +14,9 @@ func _run() -> void:
 	_check(current_scene.scene_file_path == Flow.MENU, "default boot opens the menu")
 	await _capture("menu")
 	var menu := current_scene
+	var build: String = root.get_node("OnlineSession").build
+	_check(menu._home.find_children("*", "Label", true, false).any(func(label): return label.text.contains(build)),
+		"Players can compare the full multiplayer build before joining a room")
 	_button(menu, "按键设置").pressed.emit()
 	_check(paused and menu._settings.is_open(), "settings opens before a game")
 	_pad(2, JOY_BUTTON_B)
@@ -59,6 +62,10 @@ func _run() -> void:
 		if mode == "crown":
 			_check(game.preliminary_winners == {"photo": "teal", "delivery": "teal", "bowling": "coral"}, "final inherits the winners of all three preliminaries")
 		game.match_controller.finish_match("time")
+		if mode != "crown":
+			var summary: String = game.hud.result_label.text
+			var effect: String = {"photo": "队友", "delivery": "动物头", "bowling": "命中"}[mode]
+			_check(summary.contains("30 秒") and summary.contains(effect), "Explain the final charge and effect for " + mode)
 		_check(root.gui_get_focus_owner() is Button and root.gui_get_focus_owner().text != "返回主菜单", "result focuses the next action")
 		if mode == "crown":
 			await _capture("result")
@@ -83,6 +90,7 @@ func _run() -> void:
 	_check(current_scene.preliminary_winners.is_empty(), "new tour starts with a clean record")
 	_check(current_scene.local_players.members[1].device_id == 3, "another tour retains guests")
 	current_scene.match_controller.finish_match("time")
+	_check(not current_scene.hud.result_label.text.contains("30 秒"), "A tied stage must not promise a skill")
 	await process_frame
 	_key(KEY_RIGHT)
 	_check(root.gui_get_focus_owner().text == "返回主菜单", "right selects return at results")

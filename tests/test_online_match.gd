@@ -8,6 +8,7 @@ var count: int
 var team_size: int
 var failed := false
 var impaired := false
+var capture_dir: String
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -40,6 +41,8 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--team-size="):
 			team_size = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--capture-dir="):
+			capture_dir = arg.trim_prefix("--capture-dir=")
 	net = root.get_node("OnlineSession")
 	impaired = OS.get_cmdline_user_args().has("impaired") and role.begins_with("player")
 	if impaired:
@@ -189,11 +192,11 @@ func _delayed_packet(peer: int, data: PackedByteArray) -> void:
 	net._packet(peer, data)
 
 func _capture(tag: String) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or capture_dir.is_empty():
 		return
 	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("res://artifacts/steam-playtest-2026.12.15/%s-%s.png" % [role, tag])
+	_check(root.get_texture().get_image().save_png(capture_dir.path_join("%s-%s.png" % [role, tag])) == OK, "save screenshot")
 
 func _pass() -> void:
 	if not failed:

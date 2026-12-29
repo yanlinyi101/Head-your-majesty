@@ -8,6 +8,12 @@ const Photo := preload("res://scripts/game/photo_freeze_reward.gd")
 const Bindings := preload("res://scripts/util/control_bindings.gd")
 const CHARGE_SECONDS := 30.0
 const TITLES := {"bowling": "滚瓶飞扑", "delivery": "快递投头", "photo": "全场定格·共享"}
+const EFFECTS := {
+	"bowling": "每人可预备一次飞扑，命中后让对手翻滚",
+	"delivery": "每人可投出戴着的动物头，击倒对手",
+	"photo": "除发动者外，全场定格 1 秒，含队友",
+}
+const READY_HINTS := {"bowling": "预备后飞扑", "delivery": "投出动物头", "photo": "定格也冻住队友"}
 const PAD_CHORD := {"bowling": "A", "delivery": "B", "photo": "X"}
 
 var game: Node
@@ -91,6 +97,9 @@ func status_for(actor: CharacterActor, profile: String) -> String:
 		var state := "%ds" % seconds if seconds > 0 else "就绪"
 		if mode == "bowling" and _armed.has(actor):
 			state = "下次飞扑"
+		elif seconds == 0 and game.match_controller.match_time_remaining > Tuning.MATCH_SECONDS - CHARGE_SECONDS - 3.0:
+			rows.append("%s 就绪 · %s" % [key, READY_HINTS[mode]])
+			continue
 		rows.append("%s %s %s" % [key, TITLES[mode], state])
 	return "\n".join(rows)
 

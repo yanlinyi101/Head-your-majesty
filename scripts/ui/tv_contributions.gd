@@ -34,6 +34,8 @@ func setup(game: Node, result: Dictionary) -> void:
 	elif mode == "bowling":
 		_note = "乌龙和无人击球只计队分"
 	_heading_height = 100 if mode == "crown" else 132
+	if mode != "crown" and not result.is_tie:
+		_heading_height = 168
 	var scores: Dictionary = result.get("contributions", result.scores)
 	for actor: CharacterActor in game.actors:
 		var id := actor.participant_id

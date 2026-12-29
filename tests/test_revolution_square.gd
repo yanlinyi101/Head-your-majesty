@@ -11,6 +11,7 @@ func _initialize() -> void:
 	await _check_bowling_streets()
 	await _check_scene_physics_contract()
 	await _check_head_drop_and_team_spawns()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("REVOLUTION SQUARE TESTS PASSED")
 		quit(0)

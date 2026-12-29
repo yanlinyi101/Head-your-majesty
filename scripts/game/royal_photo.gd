@@ -4,6 +4,7 @@ const SETUP_SECONDS := 7.0
 const REVIEW_SECONDS := 1.65
 const FRAME_HALF_SIZE := Vector2(3.1, 2.25)
 const LINE_HALF_WIDTH := Vector2(0.07, 0.07)
+const HINT_MARGIN := 1.5
 const PhotoZone := preload("res://scripts/game/photo_zone.gd")
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
@@ -112,20 +113,29 @@ func _process(_delta: float) -> void:
 	# this frame, regardless of how many physics ticks precede the next one.
 	var participants: Array[String] = []
 	var subjects: Array[Dictionary] = []
+	var hints := {}
+	var mark := _station_position()
 	for actor: CharacterActor in game.actors:
+		var offset := actor.global_position - mark
+		var nearby := not actor.is_bot and absf(offset.x) <= FRAME_HALF_SIZE.x + HINT_MARGIN and absf(offset.z) <= FRAME_HALF_SIZE.y + HINT_MARGIN
 		if actor.is_carrier or actor.get_node("Loadout").get_part("head") == "":
+			if nearby:
+				hints[actor] = "先戴头"
 			continue
 		var parts: Dictionary = actor.get_node("CatVisual").get_photo_parts()
-		if PhotoZone.overlaps(parts, _station_position(), FRAME_HALF_SIZE + LINE_HALF_WIDTH):
+		var in_zone := PhotoZone.overlaps(parts, mark, FRAME_HALF_SIZE + LINE_HALF_WIDTH)
+		if in_zone:
 			participants.append(actor.participant_id)
 			subjects.append(parts)
+		if nearby:
+			hints[actor] = "让头入镜" if in_zone else "压住黄框"
 	capture_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if not subjects.is_empty():
 		meter.expose(capture_viewport.get_camera_3d(), subjects)
-	RenderingServer.frame_post_draw.connect(_develop_photo.bind(participants), CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(_develop_photo.bind(participants, hints), CONNECT_ONE_SHOT)
 	$Shutter.play()
 
-func _develop_photo(participants: Array[String]) -> void:
+func _develop_photo(participants: Array[String], hints: Dictionary) -> void:
 	if not _shutter_pending or not is_inside_tree():
 		return
 	var tally := {"coral": 0, "teal": 0}
@@ -139,6 +149,12 @@ func _develop_photo(participants: Array[String]) -> void:
 			tally[team] += points[i]
 	for team: String in tally:
 		rules.award_objective_points(team, tally[team], contributions[team])
+	for actor: CharacterActor in hints:
+		if contributions[actor.team_id].get(actor.participant_id, 0) == 0:
+			if game.local_players.members.size() == 1:
+				game.hud.set_context_feedback(hints[actor])
+			else:
+				game._set_member_feedback(actor, hints[actor])
 	_shutter_pending = false
 	_photo_count += 1
 	_last_tally = "珊瑚 +%d　 青绿 +%d" % [tally.coral, tally.teal]

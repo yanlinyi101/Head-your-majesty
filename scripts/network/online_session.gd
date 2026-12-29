@@ -30,7 +30,7 @@ var device := -1
 var status := ""
 var session_id := ""
 var round_id := 0
-var build := str(ProjectSettings.get_setting("application/config/version")) + "-net2"
+var build := Flow.build_id()
 var game: Node
 var _world := Replica.new()
 var _peers := {} # Private transport handles are never serialized or logged.

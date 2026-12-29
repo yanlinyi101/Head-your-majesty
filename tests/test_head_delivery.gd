@@ -103,12 +103,50 @@ func _run() -> void:
 	_check(credits == [["player", 1], ["player", 2], ["player", 3]] and result.scores.player == 3, "Only delivered orders credit their wearer, once each, with the running total")
 	game.queue_free()
 	await game.tree_exited
+	await _check_simultaneous_orders()
 	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
 	if failures.is_empty():
 		print("HEAD DELIVERY PASSED: held-only negative, worn auto-submit, wrong species, contested held head, matching spares, no duplicates or late points")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_simultaneous_orders() -> void:
+	for size in [1, 2, 3]:
+		for distance in [1.8, 1.5]:
+			var outcomes := []
+			for reverse in [false, true]:
+				set_meta(preload("res://scripts/game/playtest_flow.gd").HANDOFF, {"team_size": size, "winners": {}, "seats": []})
+				var game := preload("res://scenes/HeadDelivery.tscn").instantiate()
+				root.add_child(game)
+				var desk := game.get_node("RoundObjective")
+				var wanted: String = desk.requested_species
+				var a: CharacterActor = game.player
+				var b: CharacterActor = game.bot
+				a.reset_from_out_of_bounds(desk.global_position + Vector3(-1.8, 1.06, 0))
+				b.reset_from_out_of_bounds(desk.global_position + Vector3(distance, 1.06, 0))
+				for actor in [a, b]:
+					actor.get_node("Loadout").set_part("head", wanted)
+					_check(desk._at_counter(actor), "Both wearers must be inside the ring")
+				if reverse:
+					game.actors.reverse()
+				var personal := []
+				var teams := []
+				game.match_controller.score_changed.connect(func(id, total): personal.append([id, total]))
+				game.match_controller.team_score_changed.connect(func(id, total): teams.append([id, total]))
+				seed(20261229)
+				desk._physics_process(1.0 / 60.0)
+				var winner := a if game.match_controller.team_scores.coral == 1 else b
+				var loser := b if winner == a else a
+				outcomes.append(winner.participant_id)
+				_check(desk.delivered_count == 1 and personal == [[winner.participant_id, 1]] and teams == [[winner.team_id, 1]], "Exactly one order, one wearer and one team credited")
+				_check(winner.get_node("Loadout").get_part("head") == "" and loser.get_node("Loadout").get_part("head") == wanted, "Only the winning head is consumed")
+				if distance < 1.8:
+					_check(winner == b, "The nearest wearer must win in %dv%d" % [size, size])
+				game.queue_free()
+				await game.tree_exited
+			print("Delivery %dv%d rival_x=%.2f normal/reversed=" % [size, size, distance], outcomes)
+			_check(outcomes[0] == outcomes[1], "Changing actor order must not change the winner in %dv%d at %.2f" % [size, size, distance])
 
 func _place_at_hand(head: AnimalHead, rig: PhysicalRig, side: String) -> void:
 	head.global_position = rig.get_hand_position(side) - rig.get_parent().global_basis.z * 0.15

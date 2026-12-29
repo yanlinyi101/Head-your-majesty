@@ -3,6 +3,7 @@ extends RefCounted
 # Client requests have a fixed schema. A peer never supplies an actor, position or score.
 enum Request { HELLO, LOADED, INPUT, PICK, PING, LEAVE }
 const Flow := preload("res://scripts/game/playtest_flow.gd")
+const Replica := preload("res://scripts/network/world_replica.gd")
 const MAX_STATE := 131072
 
 static func request(kind: int, round_id: int, sequence: int, values: Array = []) -> PackedByteArray:
@@ -104,8 +105,21 @@ static func _valid_state(s: Variant, team_size: int) -> bool:
 	if not s is Array or s.size() != 12 or not s[6] is Array or s[6].size() != actor_count or not s[7] is Dictionary or s[7].size() > 8:
 		return false
 	var bodies: int = 3 + actor_count * (2 + PhysicalRig.LIMB_NAMES.size()) + s[7].size()
-	if not s[10] is PackedByteArray or s[10].size() != bodies * preload("res://scripts/network/world_replica.gd").POSE_BYTES:
+	if not s[10] is PackedByteArray or s[10].size() != bodies * Replica.POSE_BYTES or not s[11] is Array:
 		return false
+	for event in s[11]:
+		if not event is Array or event.size() != 5 or not event[0] is int or not event[1] is String:
+			return false
+		if not event[2] is int or event[2] < 0 or event[2] >= actor_count:
+			return false
+		if event[1] == "tongue":
+			if not event[3] is Vector3 or not event[4] is Vector3:
+				return false
+		elif event[1] in Replica.LUNGE_EFFECTS or event[1] in ["skill", "block", "double_drop"]:
+			if not event[3] is int or event[3] < 0 or event[3] >= actor_count or not event[4] is float:
+				return false
+		else:
+			return false
 	for species in s[7].values():
 		if species not in CharacterLoadout.SPECIES:
 			return false
@@ -125,4 +139,4 @@ static func _valid_state(s: Variant, team_size: int) -> bool:
 				return false
 			if grip is NodePath and (grip.is_absolute() or str(grip).contains("..")):
 				return false
-	return s[0] is float and s[1] is Dictionary and s[2] is Dictionary and s[2].has_all(["teal", "coral"]) and s[3] in [0, 1, 2] and s[4] is String and s[5] is float and s[8] is PackedVector3Array and s[9] is Dictionary and s[11] is Array
+	return s[0] is float and s[1] is Dictionary and s[2] is Dictionary and s[2].has_all(["teal", "coral"]) and s[3] in [0, 1, 2] and s[4] is String and s[5] is float and s[8] is PackedVector3Array and s[9] is Dictionary

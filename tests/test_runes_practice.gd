@@ -10,6 +10,7 @@ func _initialize() -> void:
 	await _test_rune_collection_rejections_and_energy(failures)
 	await _test_spawner_cap_and_match_finish(failures)
 	await _test_practice_and_f7_f5_switches(failures)
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("RUNES AND PRACTICE TESTS PASSED")
 		quit(0)

@@ -28,6 +28,8 @@ func _run() -> void:
 		return
 	if not current_scene.king_head.visible:
 		failures.append("The crown did not return in the normal team match")
+	current_scene.queue_free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
 	if failures.is_empty():

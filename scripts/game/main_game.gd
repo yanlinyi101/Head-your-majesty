@@ -19,6 +19,7 @@ const LUNGE_COVER_LAYER := 1 << 4
 const TEAM_SCENES := PlaytestFlow.SCENES
 
 signal lunge_double_head_drop(attacker: CharacterActor, target: CharacterActor)
+signal lunge_resolved(attacker: CharacterActor, target: CharacterActor, impact: float, outcome: String)
 signal impact_confirmed(attacker: CharacterActor, target: Node3D, speed: float)
 
 @export var team_mode := false
@@ -311,7 +312,9 @@ func _on_match_finished(result: Dictionary) -> void:
 		if result.is_tie:
 			hud.result_label.text += "\n本场平局 · 双方均未获得新技能"
 		else:
-			hud.result_label.text += "\n胜队决赛技能 · " + str(VictoryRewards.TITLES[match_controller.match_mode])
+			var mode := match_controller.match_mode
+			hud.result_label.text += "\n胜队决赛技能 · %s\n开赛 %d 秒后 · %s" % [
+				VictoryRewards.TITLES[mode], VictoryRewards.CHARGE_SECONDS, VictoryRewards.EFFECTS[mode]]
 	print("PHASE 1 MATCH SUMMARY: ", event_log.summary())
 
 func _process(delta: float) -> void:
@@ -704,12 +707,21 @@ func _on_lunge_hit(attacker: CharacterActor, target: CharacterActor, impact: flo
 		chips.direction = (king_head.linear_velocity.normalized() + Vector3.UP).normalized()
 		chips.finished.connect(chips.queue_free)
 		chips.emitting = true
+	var outcome := "retained" if was_carrier else "hit"
+	if lost_crown:
+		outcome = "direct_drop" if direct else "fall_drop"
+	lunge_resolved.emit(attacker, target, impact, outcome)
+	_show_lunge_feedback(attacker, target, outcome)
+
+func _show_lunge_feedback(attacker: CharacterActor, target: CharacterActor, outcome: String) -> void:
+	var lost_crown := outcome in ["direct_drop", "fall_drop"]
 	var hit := "身体命中"
 	var received := "受到撞击 · " + ("倒地" if target.action_state == CharacterActor.ActionState.FALLEN else "稳住")
 	if lost_crown:
+		var direct := outcome == "direct_drop"
 		hit = "重击 · 直接掉冠" if direct else "命中 · 倒地掉冠"
 		received = "被重击 · 掉冠" if direct else "受撞 · 倒地掉冠"
-	elif was_carrier:
+	elif outcome == "retained":
 		hit = "身体命中 · 未掉冠"
 	if not attacker.is_bot:
 		_set_member_feedback(attacker, hit)

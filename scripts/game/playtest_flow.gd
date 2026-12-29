@@ -15,5 +15,8 @@ const SCENES := {
 	"crown": "res://scenes/TeamMain.tscn",
 }
 
+static func build_id() -> String:
+	return str(ProjectSettings.get_setting("application/config/version")) + "-net3"
+
 static func next_stage(current: String) -> String:
 	return STAGES[(STAGES.find(current) + 1) % STAGES.size()]

@@ -81,7 +81,7 @@ func _ready() -> void:
 	_button(_home, "按键设置", _settings.open_panel)
 	_button(_home, "试玩反馈", _open_feedback)
 	_button(_home, "退出游戏", get_tree().quit)
-	_label(_home, "试玩版   " + str(ProjectSettings.get_setting("application/config/version")), 13, Color("ddceb5"))
+	_label(_home, "试玩版   " + Flow.build_id(), 13, Color("ddceb5"))
 	_build_lobby()
 	add_child(_settings)
 	_settings.name = "ControlSettings"

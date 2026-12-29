@@ -3,6 +3,7 @@ extends Node
 
 signal score_changed(participant_id: String, score: int)
 signal team_score_changed(team_id: String, score: int)
+signal bowling_pin_scored(scoring_team: String, own_goal: bool)
 signal carrier_changed(participant_id: String)
 signal match_finished(result: Dictionary)
 signal part_pick_due(pick_count: int)
@@ -217,10 +218,12 @@ func award_bowling_pin(defending_team: String, striker_id := "") -> void:
 	if match_mode != "bowling" or _finished or not team_scores.has(defending_team):
 		return
 	var scoring_team := "teal" if defending_team == "coral" else "coral"
-	if participant_teams.get(striker_id) == scoring_team:
+	var striker_team: String = participant_teams.get(striker_id, "")
+	if striker_team == scoring_team:
 		_credit_player(striker_id, 1)
 	team_scores[scoring_team] += 1
 	team_score_changed.emit(scoring_team, team_scores[scoring_team])
+	bowling_pin_scored.emit(scoring_team, striker_team == defending_team)
 	_record("bowling_pin", {"defending_team": defending_team, "scoring_team": scoring_team, "score": team_scores[scoring_team]})
 
 func award_objective_points(team: String, points: int, contributions: Dictionary = {}) -> void:
@@ -258,6 +261,10 @@ func _raw_team_score(team_id: String) -> float:
 			continue
 		total += float(scores.get(participant_id, 0)) + float(_point_accumulators.get(participant_id, 0.0))
 	return total
+
+func max_crown_score(team_id: String) -> int:
+	var remaining := match_time_remaining * Tuning.SCORE_PER_SECOND
+	return floori(minf(TEAM_TARGET_SCORE, _raw_team_score(team_id) + remaining) + SCORE_EPSILON)
 
 func _target_team_id() -> String:
 	if not team_mode or match_mode != "crown":

@@ -5,6 +5,7 @@ extends RefCounted
 const POSE_BYTES := 14 # xyz + quaternion, all half floats
 const STEP := 1.0 / 20.0
 const HANDS := ["LeftHandGrabber", "RightHandGrabber"]
+const LUNGE_EFFECTS := ["hit", "retained", "fall_drop", "direct_drop"]
 
 var _animals := {}
 var _targets: Dictionary[Node3D, Transform3D] = {}
@@ -50,15 +51,15 @@ func capture(game: Node) -> Array:
 	for rune: EnergyRune in game.get_node("RuneSpawner").get_active_runes():
 		runes.append(rune.global_position)
 	var actors := []
-	var double_drop := _record_impact.bind(0.0, "double_drop")
-	if not game.lunge_double_head_drop.is_connected(double_drop):
-		game.lunge_double_head_drop.connect(double_drop)
-	for actor: CharacterActor in game.actors:
-		if not actor.lunge_hit.is_connected(_record_impact):
-			actor.lunge_hit.connect(_record_impact)
+	if not game.lunge_resolved.is_connected(_record_impact):
+		game.lunge_resolved.connect(_record_impact)
+		game.lunge_double_head_drop.connect(_record_impact.bind(0.0, "double_drop"))
+		for index in game.actors.size():
+			var actor: CharacterActor = game.actors[index]
 			actor.abilities.ram_crab.skill_hit.connect(_record_impact.bind("skill"))
 			actor.abilities.ram_crab.contact_blocked.connect(_record_impact.bind(0.0, "block"))
-			actor.abilities.frog.tongue_shown.connect(_record_tongue.bind(actors.size()))
+			actor.abilities.frog.tongue_shown.connect(_record_tongue.bind(index))
+	for actor: CharacterActor in game.actors:
 		actors.append(_actor_state(actor, bodies))
 	var crab_holds := {}
 	for index in bodies.size():
@@ -70,7 +71,7 @@ func capture(game: Node) -> Array:
 		actors, animals, runes, crab_holds, _encode_poses(bodies), _effects.duplicate()]
 
 # Repeat brief effects across packets without replaying the underlying actions.
-func _record_impact(attacker: CharacterActor, target: CharacterActor, speed: float, kind := "hit") -> void:
+func _record_impact(attacker: CharacterActor, target: CharacterActor, speed: float, kind: String) -> void:
 	var actors: Array = attacker.get_parent().actors
 	_record_effect([kind, actors.find(attacker), actors.find(target), speed])
 
@@ -124,11 +125,10 @@ func apply(game: Node, state: Array) -> void:
 		var source: CharacterActor = game.actors[event[2]]
 		if event[1] == "tongue":
 			source.abilities.frog._show_tongue(event[3], event[4])
-		elif event[1] == "hit":
+		elif event[1] in LUNGE_EFFECTS:
 			var target: CharacterActor = game.actors[event[3]]
 			target.lunge_hit.emit(source, target, event[4])
-			if game.player == source or game.player == target:
-				game.hud.set_context_feedback("身体命中" if game.player == source else "受到撞击", "hit")
+			game._show_lunge_feedback(source, target, event[1])
 		elif event[1] == "skill":
 			source.abilities.ram_crab.skill_hit.emit(source, game.actors[event[3]], event[4])
 		elif event[1] == "block":

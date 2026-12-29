@@ -17,6 +17,7 @@ func _initialize() -> void:
 	await _test_f6_open_close()
 	await _test_f5_resets_from_paused_assembly()
 	Input.mouse_mode = _initial_mouse_mode
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("ASSEMBLY RESET TESTS PASSED")
 		quit(0)

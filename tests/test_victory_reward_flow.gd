@@ -59,6 +59,11 @@ func _run() -> void:
 		_check(float(rewards.remaining(player, "bowling")) > 29.0, "Personal bowling reward starts with a 30 second charge")
 		rules.advance_match_time(30.0)
 		_check(is_zero_approx(float(rewards.remaining(player, "bowling"))), "Bowling reward becomes ready after 30 seconds")
+		var first_hint: String = rewards.status_for(player, "keyboard")
+		_check(first_hint.contains("4") and first_hint.contains("预备") and first_hint.contains("飞扑"), "Show how to arm the first bowling roll")
+		_check(rewards.status_for(photo_actor, "pad").contains("+X") and rewards.status_for(photo_actor, "pad").contains("队友"), "Show the shared freeze warning with the controller chord")
+		rules.advance_match_time(4.0)
+		_check(not rewards.status_for(player, "keyboard").contains("预备"), "The first-use instruction expires even without using the reward")
 		_press_reward(KEY_4)
 		_check(bool(rewards._armed.get(player, false)), "Keyboard 4 reaches the real player-controller reward entry")
 		var charge_after_arm := float(rewards.remaining(player, "bowling"))
@@ -72,6 +77,7 @@ func _run() -> void:
 		_check(float(rewards.remaining(player, "bowling")) > 29.0, "Consumed personal reward restarts its charge")
 		rules.advance_match_time(30.0)
 		_check(is_zero_approx(float(rewards.remaining(player, "bowling"))), "Consumed bowling reward can recharge")
+		_check(not rewards.status_for(player, "keyboard").contains("预备"), "Later charges skip the first-use instruction")
 		_check(rewards.activate(player, "photo") == false, "A non-winning team cannot activate the shared photo reward")
 		rules.advance_match_time(30.0)
 		_check(rewards.activate(photo_actor, "photo"), "Winning player can activate the shared photo reward: can_act=%s state=%s gameplay=%s remaining=%.2f frozen=%s" % [photo_actor.can_act(), photo_actor.action_state, photo_actor.get("_gameplay_enabled"), rewards.remaining(photo_actor, "photo"), photo_actor.has_meta("photo_frozen")])
@@ -124,6 +130,8 @@ func _run() -> void:
 	current_scene.match_controller.finish_match("time")
 	await _press_result_enter(current_scene, TEAM)
 	_check(not current_scene.has_node("VictoryRewards"), "A tied preliminary grants no final skills")
+	current_scene.queue_free()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	_finish()
 
 func _load_scene(path: String) -> void:

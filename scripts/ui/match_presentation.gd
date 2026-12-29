@@ -71,10 +71,10 @@ func _bind_match() -> void:
 	var spectator := game.get_node_or_null("SpectatorDirector")
 	if match_controller != null:
 		match_controller.match_finished.connect(show_result)
-		if mode == "bowling" and match_controller.has_signal("team_score_changed"):
-			match_controller.team_score_changed.connect(_on_bowling_score_changed)
+		if mode == "bowling":
+			match_controller.bowling_pin_scored.connect(_on_bowling_pin_scored)
 		elif mode == "crown":
-			match_controller.team_score_changed.connect(_update_distance)
+			match_controller.team_score_changed.connect(_update_distance.unbind(2))
 	if spectator != null and spectator.has_signal("reaction_started"):
 		spectator.reaction_started.connect(_on_spectator_reaction)
 	if is_instance_valid(game.local_players):
@@ -134,6 +134,8 @@ func _process(delta: float) -> void:
 	var controller := game.get_node_or_null("MatchController")
 	if controller == null or bool(controller.get("_finished")):
 		return
+	# A lost fraction of a second can put a tie or win out of reach without a score change.
+	_update_distance()
 	var spectator := game.get_node_or_null("SpectatorDirector")
 	if spectator != null and spectator.has_method("is_contested") and spectator.has_method("is_match_point"):
 		if spectator.current_reaction() != "":
@@ -171,15 +173,13 @@ func show_match_event(kind: String, payload: Dictionary = {}) -> void:
 	match kind:
 		"first_crown": _show_cue("首冠！", _first_crown_text(payload), 1.6)
 		"contest": _show_cue("争持！", _contest_text() + "，合法性暂停", 1.6)
-		"match_point": _show_cue("赛点！", _match_point_text(), 1.8)
+		"match_point":
+			_cue_remaining = 1.8
+			_update_distance()
 		"reversal":
 			var scores: Dictionary = payload.team_scores
 			_show_cue("珊瑚队反超！" if scores.coral > scores.teal else "青绿队反超！", "守住王冠，继续拉开分差", 1.25)
 		"drop": _show_cue("掉冠！", "注意地上的国王头，马上反抢", 1.4)
-
-func _update_distance(_team: String, _score: int) -> void:
-	if _showing_distance and _cue_remaining > 0:
-		_show_cue("赛点！", _match_point_text(), _cue_remaining)
 
 func show_result(result: Dictionary) -> void:
 	rematch_available = true
@@ -287,7 +287,7 @@ func _on_spectator_reaction(kind: String) -> void:
 		payload["carrier_id"] = str(controller.current_carrier_id)
 	show_match_event(kind, payload)
 
-func _on_bowling_score_changed(team_id: String, _score: int) -> void:
+func _on_bowling_pin_scored(team_id: String, own_goal: bool) -> void:
 	if rematch_available or not _is_bowling():
 		return
 	var team_name := "珊瑚队" if team_id == "coral" else "青绿队"
@@ -295,7 +295,8 @@ func _on_bowling_score_changed(team_id: String, _score: int) -> void:
 	var strip: Control = get_parent().hud._strip
 	var pins: int = strip.gains.x if team_id == "coral" else strip.gains.y
 	_opening_skip_available = false
-	_show_cue("%s +%d" % [team_name, pins], guard_name + ("倒下" if pins == 1 else "连倒 %d 瓶" % pins), 1.2)
+	var detail := guard_name + ("倒下" if pins == 1 else "连倒 %d 瓶" % pins)
+	_show_cue("%s +%d" % [team_name, pins], detail + (" · 本球乌龙" if own_goal else ""), 1.2)
 
 func _first_crown_text(payload: Dictionary) -> String:
 	var carrier_id := str(payload.get("carrier_id", ""))
@@ -318,23 +319,27 @@ func _contest_text() -> String:
 			teams.append(team)
 	return "两队同时抓住" if teams.size() >= 2 else "队友同时抓住"
 
-func _match_point_text() -> String:
-	var game := get_parent()
-	var controller := game.get_node_or_null("MatchController") if game != null else null
-	if controller == null:
-		return "末段机会出现"
-	var scores: Dictionary = controller.team_scores
-	var best := -1
-	var leader := ""
-	for team_id in scores:
-		if int(scores[team_id]) > best:
-			best = int(scores[team_id])
-			leader = str(team_id)
-	var team_name := "珊瑚队" if leader == "coral" else "青绿队"
-	if best >= int(MatchController.TEAM_TARGET_SCORE * 0.8):
-		var who := "双方" if scores.get("coral", 0) == scores.get("teal", 0) else team_name
-		return "%s距达标还差 %d 合法性" % [who, int(MatchController.TEAM_TARGET_SCORE) - best]
-	return "末段仍有机会，下一次稳定持冠可能翻盘"
+func _update_distance() -> void:
+	if not _showing_distance or _cue_remaining <= 0:
+		return
+	var controller: MatchController = get_parent().match_controller
+	var scores := controller.team_scores
+	var best := maxi(scores.coral, scores.teal)
+	if best >= MatchController.TEAM_TARGET_SCORE * SpectatorDirector.MATCH_POINT_FRACTION:
+		var leader := "珊瑚队" if scores.coral > scores.teal else "青绿队"
+		var who := "双方" if scores.coral == scores.teal else leader
+		_show_cue("赛点！", "%s距达标还差 %d 合法性" % [who, int(MatchController.TEAM_TARGET_SCORE) - best], _cue_remaining)
+		return
+	var detail := "还剩 %d 秒" % ceili(controller.match_time_remaining)
+	if scores.coral == scores.teal:
+		detail = "双方战平"
+	else:
+		var chaser := "teal" if scores.coral > scores.teal else "coral"
+		var possible := controller.max_crown_score(chaser)
+		if possible >= best:
+			var team_name := "青绿队" if chaser == "teal" else "珊瑚队"
+			detail = team_name + ("戴冠最多追平" if possible == best else "戴冠有机会翻盘")
+	_show_cue("终场倒计时", detail, _cue_remaining)
 
 func _request_rematch() -> void:
 	rematch_available = false

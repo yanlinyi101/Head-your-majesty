@@ -29,6 +29,7 @@ func _initialize() -> void:
 
 	director.free()
 	await _test_team_scene_integration()
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	if failures.is_empty():
 		print("SPECTATOR DIRECTOR TESTS PASSED")
 		quit(0)

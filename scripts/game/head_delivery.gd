@@ -26,20 +26,34 @@ func _physics_process(delta: float) -> void:
 	_restock_cooldown = maxf(0.0, _restock_cooldown - delta)
 	if _feedback_remaining == 0.0:
 		$Status.text = ""
+	var nearest := INF
+	var tied: Array[CharacterActor] = []
 	for actor: CharacterActor in game.actors:
-		if try_deliver(actor):
-			break
+		if not _can_deliver(actor):
+			continue
+		var offset := actor.global_position - global_position
+		var distance := Vector2(offset.x, offset.z).length_squared()
+		if distance < nearest:
+			nearest = distance
+			tied.clear()
+		if distance == nearest:
+			tied.append(actor)
+	if tied.size() > 1:
+		tied.sort_custom(func(a, b): return a.participant_id < b.participant_id)
+		try_deliver(tied.pick_random())
+	elif tied.size() == 1:
+		try_deliver(tied[0])
 	_restock()
 
-func try_deliver(actor: CharacterActor) -> bool:
-	if rules._finished or actor.is_carrier or not _at_counter(actor):
-		return false
-	var loadout: CharacterLoadout = actor.get_node("Loadout")
+func _can_deliver(actor: CharacterActor) -> bool:
 	# Delivery is deliberately based only on the worn loadout. A remote or
 	# hand-held head must never satisfy the order.
-	if loadout.get_part("head") != requested_species:
+	return not rules._finished and not actor.is_carrier and _at_counter(actor) and actor.get_node("Loadout").get_part("head") == requested_species
+
+func try_deliver(actor: CharacterActor) -> bool:
+	if not _can_deliver(actor):
 		return false
-	loadout.set_part("head", "")
+	actor.get_node("Loadout").set_part("head", "")
 	_install_head(requested_species)
 	delivered_count += 1
 	_last_team = "珊瑚队" if actor.team_id == "coral" else "青绿队"

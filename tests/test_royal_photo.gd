@@ -48,12 +48,12 @@ func _run() -> void:
 
 	station = _empty_station()
 	_set_headless(actors[0], station + Vector3(-1.0, 0.0, 0.0))
-	await _shot("no head", {"coral": 0, "teal": 0})
+	await _shot("no head", {"coral": 0, "teal": 0}, true, "先戴头")
 
 	station = _empty_station()
 	_set_worn(actors[0], station)
 	var head_blocker := _add_meter_plate(meter_marks[0].grow(2), "HeadOccluder")
-	await _shot("fully hidden worn head", {"coral": 0, "teal": 0})
+	await _shot("fully hidden worn head", {"coral": 0, "teal": 0}, true, "让头入镜")
 	var remaining := _meter_boxes()
 	_check(not remaining.has(0) and remaining.has(1) and remaining.has(2), "Both arms must still be visible behind the head blocker.")
 	head_blocker.queue_free()
@@ -94,7 +94,7 @@ func _run() -> void:
 	station = _empty_station()
 	_set_worn(actors[0], station)
 	objective.capture_viewport.get_camera_3d().rotate_object_local(Vector3.RIGHT, -0.46)
-	await _shot("head above photo edge", {"coral": 0, "teal": 0})
+	await _shot("head above photo edge", {"coral": 0, "teal": 0}, true, "让头入镜")
 	remaining = _meter_boxes()
 	_check(not remaining.has(0) and remaining.has(3) and remaining.has(4), "The lowered camera should photograph both legs but miss the head.")
 
@@ -111,7 +111,7 @@ func _run() -> void:
 	_set_worn(actors[1], station + Vector3(-4.2, 0.0, 0.0))
 	_set_worn(actors[2], station + Vector3(0.0, 0.0, 3.8))
 	_set_worn(actors[3], station + Vector3(0.0, 0.0, -3.8))
-	await _shot("full XZ outside", {"coral": 0, "teal": 0})
+	await _shot("full XZ outside", {"coral": 0, "teal": 0}, true, "压住黄框")
 
 	station = _empty_station()
 	_set_worn(actors[0], station + Vector3(-1.2, 0.55, 1.5))
@@ -153,6 +153,24 @@ func _run() -> void:
 	_check(objective.station_index != old_station, "Review must advance to the next photo station after the frozen frame.")
 	_check(objective._photo_count == before_count, "Advancing station must not replay the frozen photo.")
 
+	for i in range(1, 4):
+		if not photo.local_players.join_device(i, actors[i]):
+			push_error("P%d could not join the photo test. Keep the game window focused." % (i + 1))
+			quit(1)
+			return
+	station = _empty_station()
+	_set_worn(actors[0], station)
+	_set_headless(actors[1], station + Vector3(-1.8, 0, 0))
+	_set_worn(actors[2], station + Vector3(4.2, 0, 0))
+	await _shot("split feedback", {"coral": 9, "teal": 0}, false)
+	await process_frame
+	var seats: Array = photo.local_players.members
+	_check(seats[1].label.visible and seats[1].label.text.contains("先戴头"), "Only P2 needs to wear a head")
+	_check(seats[2].label.visible and seats[2].label.text.contains("压住黄框"), "Only P3 needs to step onto the frame")
+	_check(not seats[0].label.visible and not seats[3].label.visible, "Scoring P1 and distant P4 must not see correction hints")
+	await _wait_for_review_end()
+	_check(not seats[1].label.visible and not seats[2].label.visible, "Hints must expire before the next station")
+
 	if failures.is_empty():
 		print("ROYAL PHOTO GRAPHICAL REGRESSION PASSED")
 	else:
@@ -193,7 +211,7 @@ func _check_stations() -> void:
 	for mark: Vector3 in objective.STATION_POSITIONS:
 		_check(not stairs.intersects(AABB(bounds.position + mark, bounds.size)), "The yellow frame at %s runs under the stairs." % mark)
 
-func _shot(label: String, expected: Dictionary, wait_review: bool = true) -> void:
+func _shot(label: String, expected: Dictionary, wait_review: bool = true, hint := "") -> void:
 	var previous_count: int = objective._photo_count
 	var previous_scores := rules.team_scores.duplicate()
 	var previous_personal := rules.scores.duplicate()
@@ -201,12 +219,19 @@ func _shot(label: String, expected: Dictionary, wait_review: bool = true) -> voi
 	await process_frame
 	await process_frame
 	objective._take_photo()
+	# Check playback before the GPU readback can outlast the short shutter sound.
+	await RenderingServer.frame_pre_draw
+	_check(objective.get_node("Shutter").playing, "%s: The exposure must play the shutter" % label)
 	for _i in 12:
 		await process_frame
 		if objective._photo_count > previous_count:
 			break
 	_check(objective._photo_count == previous_count + 1, "%s: real rendered shutter did not complete" % label)
-	_check(objective.get_node("Shutter").playing, "The exposure must play the shutter")
+	if not hint.is_empty():
+		_check(photo.hud.prompt_label.is_visible_in_tree() and photo.hud.prompt_label.text.contains(hint), "%s: missing personal hint %s" % [label, hint])
+	else:
+		for correction in ["先戴头", "压住黄框", "让头入镜"]:
+			_check(not photo.hud.prompt_label.text.contains(correction), "%s: unexpected personal hint %s" % [label, correction])
 	for team in ["coral", "teal"]:
 		var delta: int = int(rules.team_scores.get(team, 0)) - previous_scores[team]
 		_check(delta == int(expected.get(team, 0)), "%s: %s delta=%d expected=%d" % [label, team, delta, int(expected.get(team, 0))])

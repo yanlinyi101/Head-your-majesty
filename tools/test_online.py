@@ -1,23 +1,40 @@
 """Drive real Godot processes on loopback. No Steam account or test keys required."""
 import argparse
+import hashlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
 
 root = Path(__file__).resolve().parents[1]
-output = root / "artifacts" / "steam-playtest-2026.12.15"
-output.mkdir(parents=True, exist_ok=True)
+version = re.search(r'^config/version="([0-9.]+)"$', (root / "project.godot").read_text("utf-8"), re.M)[1]
+build = root / "artifacts" / f"steam-playtest-{version}"
 parser = argparse.ArgumentParser()
 parser.add_argument("--players", type=int, choices=(2, 4, 6), default=2)
 parser.add_argument("--team-size", type=int, choices=(1, 2, 3))
 parser.add_argument("--graphics", action="store_true")
-parser.add_argument("--pack", action="store_true", help="Load the exported Windows PCK in the Godot test runner")
+parser.add_argument("--pack", type=Path, nargs="?", const=build / "windows" / "HeadsOffParty.pck",
+                    help="Load a specific Windows PCK (default: current project version)")
 parser.add_argument("--impaired", action="store_true", help="Delay host messages 80 ms and discard every fourth world update")
 args = parser.parse_args()
 team_size = args.team_size or (3 if args.players == 6 else 2)
 if args.players > 2 * team_size:
     parser.error("The selected team size cannot seat all players")
+if args.pack:
+    pack = args.pack.resolve()
+    if not pack.is_file():
+        parser.error(f"Missing PCK: {pack}")
+    with pack.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    output = build / f"online-{digest[:12]}"
+    project = ["--main-pack", str(pack)]
+    print(f"PCK={pack} SHA256={digest}", flush=True)
+else:
+    output = build / "online-source"
+    project = ["--path", str(root)]
+output.mkdir(parents=True, exist_ok=True)
+print(f"Logs: {output}", flush=True)
 engine = shutil.which("Godot_v4.6.2-stable_win64_console.exe") or shutil.which("godot")
 processes = {}
 
@@ -25,10 +42,9 @@ processes = {}
 def start(role):
     log = output / f"{prefix}-{role}.log"
     flags = ["--resolution", "1280x720"] if args.graphics and role in ("host", "player1") else ["--headless"]
-    project = ["--main-pack", str(output / "windows" / "HeadsOffParty.pck")] if args.pack else ["--path", str(root)]
     cmd = [engine, *flags, *project, "--max-fps", "60", "--log-file", str(log),
            "--script", str(root / "tests" / "test_online_match.gd"), "--", role, str(args.players),
-           f"--team-size={team_size}"]
+           f"--team-size={team_size}", f"--capture-dir={output}"]
     if args.impaired:
         cmd.append("impaired")
     with log.with_suffix(".stdout").open("wb") as stream:

@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Flow := preload("res://scripts/game/playtest_flow.gd")
 const FEEDBACK_DIR := "user://playtest-feedback"
 var _note := TextEdit.new()
 var _status := Label.new()
@@ -57,7 +58,7 @@ func _save() -> void:
 		var path := FEEDBACK_DIR.path_join("feedback-%d-%d.txt" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec()])
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		if file != null:
-			file.store_line("Heads Off Party · %s\n%s" % [ProjectSettings.get_setting("application/config/version"), message])
+			file.store_line("Heads Off Party · %s\n%s" % [Flow.build_id(), message])
 			file.flush()
 			if file.get_error() == OK:
 				_note.clear()

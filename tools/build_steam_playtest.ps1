@@ -4,6 +4,10 @@ $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $version = (Select-String -LiteralPath (Join-Path $root 'project.godot') -Pattern '^config/version="([0-9.]+)"$').Matches[0].Groups[1].Value
 $build = Join-Path $root "artifacts\steam-playtest-$version"
 $windows = Join-Path $build 'windows'
+$zip = Join-Path $build "HeadsOffParty-$version-win64.zip"
+if (Test-Path -LiteralPath $zip) {
+    throw "Build $version already exists. Increment config/version in project.godot before exporting another candidate."
+}
 New-Item -ItemType Directory -Path $windows -Force | Out-Null
 Push-Location -LiteralPath $root
 try {
@@ -27,9 +31,10 @@ try {
         if ((Get-Item -LiteralPath $path).Length -le 0) { throw "Empty build file: $file" }
         $path
     }
-    $zip = Join-Path $build "HeadsOffParty-$version-win64.zip"
-    Compress-Archive -LiteralPath $paths -DestinationPath $zip -CompressionLevel Fastest -Force
-    Get-FileHash -Algorithm SHA256 -LiteralPath $zip | Format-List
+    Compress-Archive -LiteralPath $paths -DestinationPath $zip -CompressionLevel Fastest
+    Get-FileHash -Algorithm SHA256 -LiteralPath $zip,(Join-Path $windows 'HeadsOffParty.pck') |
+        ForEach-Object { "$($_.Hash)  $(Split-Path -Leaf $_.Path)" } |
+        Tee-Object -FilePath (Join-Path $build 'SHA256SUMS.txt')
 } finally {
     Pop-Location
 }

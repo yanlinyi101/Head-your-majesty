@@ -59,6 +59,7 @@ func _run() -> void:
 		_check(cues.count(&"heavy_hit") == 1 and not cues.has(&"miss"), "Each actual ball strike sounds once without a miss")
 		_check(cues.count(&"pins") == 1, "A scoring pin needs its own clatter after the launch")
 		_check(game.match_controller.team_scores[beneficiary] == before[beneficiary] + 1, "Guard belongs to the defending team, including own goals")
+		_check(game.match_presentation.current_cue.contains("乌龙") == (forward < 0), "Only striking our own guard should announce an own goal")
 		# Clear the impact site and verify the physical fall and reset.
 		ball.freeze = true
 		_place_ball(ball, lane + Vector3(-4, 1, 2.8), Vector3.ZERO)

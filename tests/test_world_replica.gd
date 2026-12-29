@@ -29,6 +29,10 @@ func _run() -> void:
 			_check(Wire.valid_payload(kind, payload, 1, 0, size), "Accept %dv%d snapshot" % [size, size])
 			_check(not Wire.valid_payload(kind, payload, 1, 0, 2), "Reject mismatched roster")
 		match_scene.free()
+	for host_defends in [false, true]:
+		_check_lunge(5.0, host_defends, false, "身体命中 · 未掉冠", "受到撞击 · 稳住")
+		_check_lunge(8.0, host_defends, true, "命中 · 倒地掉冠", "受撞 · 倒地掉冠")
+		_check_lunge(10.0, host_defends, true, "重击 · 直接掉冠", "被重击 · 掉冠")
 	var host := Team.instantiate()
 	root.add_child(host)
 	var writer := Replica.new()
@@ -151,6 +155,54 @@ func _run() -> void:
 		push_error(reason)
 	print("WORLD REPLICA PASSED" if failures.is_empty() else "WORLD REPLICA FAILED")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_lunge(speed: float, host_defends: bool, lost: bool, hit: String, received: String) -> void:
+	var host := Team.instantiate()
+	root.add_child(host)
+	host.bot.is_bot = false
+	var attacker: CharacterActor = host.bot if host_defends else host.player
+	var target: CharacterActor = host.player if host_defends else host.bot
+	var writer := Replica.new()
+	host._wear_head(target)
+	var before := _wire(writer.capture(host))
+	# The reliable drop can reach the client before the next world update.
+	var changes := []
+	host.king_head.loosened.connect(func(_id): changes.append(_wire(writer.capture(host))))
+	target.receive_lunge(attacker, speed)
+	var after := _wire(writer.capture(host))
+	var expected_id := "" if lost else target.participant_id
+	var label := "impact=%s host_defends=%s" % [speed, host_defends]
+	_check(host.hud.prompt_label.text == (received if host_defends else hit), label + " host feedback")
+	_check(host.match_controller.hits.get(attacker.participant_id) == 1, label + " host credits one hit")
+	_check(host.king_head.carrier_id == expected_id and changes.size() == int(lost), label + " host crown")
+	host.free()
+
+	var client := Team.instantiate()
+	root.add_child(client)
+	client.online = root.get_node("OnlineSession")
+	client.player = client.bot
+	var reader := Replica.new()
+	reader.setup(client)
+	reader.apply(client, before)
+	var hits := []
+	var drops := []
+	client.impact_confirmed.connect(func(_source, _target, impact): hits.append(impact))
+	client.king_head.loosened.connect(func(id): drops.append(id))
+	for change in changes:
+		reader.apply(client, change)
+	reader.apply(client, after)
+	print(label, " replica=", client.hud.prompt_label.text)
+	_check(client.hud.prompt_label.text == (hit if host_defends else received), label + " replica feedback")
+	_check(client.hud._context_feedback_kind == ("knockoff" if lost else "hit"), label + " replica cue")
+	client.hud.set_context_feedback("next")
+	reader.apply(client, after)
+	_check(client.hud.prompt_label.text == "next" and hits == [speed], label + " no replay")
+	_check(client.match_controller.hits.is_empty(), label + " no local hit credit")
+	_check(client.king_head.carrier_id == expected_id and drops.size() == int(lost), label + " replica crown")
+	client.free()
+	for invalid in ["unknown", 42]:
+		after[11].back()[1] = invalid
+		_check(not Wire.valid_payload("state", [0, after], 1), label + " reject invalid outcome")
 
 func _wire(snapshot: Array) -> Array:
 	var packet := Wire.message(["state", 1, 1, [0, snapshot]])

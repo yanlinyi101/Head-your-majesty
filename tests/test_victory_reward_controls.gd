@@ -90,9 +90,11 @@ func _run() -> void:
 	await process_frame
 	_check(game.get_node("HUD")._reward_card.visible and str(game.get_node("HUD")._reward_card_label.text).contains("奖励测试状态"), "Single-player HUD displays the visible reward card")
 	game.free()
-	await process_frame
+	await preload("res://tests/audio_teardown.gd").drain(self)
 	for failure in failures:
 		push_error(failure)
+	if failures.is_empty():
+		print("VICTORY REWARD CONTROLS PASSED")
 	quit(0 if failures.is_empty() else 1)
 
 func _send_button(controller: Node, device: int, button: int, pressed: bool) -> void:
