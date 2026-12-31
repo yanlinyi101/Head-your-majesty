@@ -37,12 +37,24 @@ func _run() -> void:
 	_check(menu._devices == [3] and menu._seat_labels[1].text.contains("手柄") and menu._seat_labels[1].text.contains("珊瑚"), "lobby assigns the first guest to coral only once")
 	await _capture("lobby")
 	_key(KEY_ENTER)
+	await process_frame
+	var form: Node = menu._id_form
+	_check(form != null and form.fields.size() == 2 and form.fields[0].text == "玩家1" and form.fields[1].text == "玩家2",
+		"Every human seat needs a prefilled and editable ID before a match")
+	form.fields[0].text = "　 "
+	form._submit()
+	_check(current_scene == menu and form._confirm.disabled, "An empty or whitespace ID cannot start the game")
+	form.fields[0].text = "  陛下  "
+	form.fields[1].text = "小青蛙"
+	await _capture("player-ids")
+	form._confirm.pressed.emit()
 	if not await _at(Flow.SCENES.photo):
 		_finish()
 		return
 	for mode in Flow.STAGES:
 		var game := current_scene
 		_check(game.match_controller.match_mode == mode, "stage order: " + mode)
+		_check(game.local_players.player_ids == {-1: "陛下", 3: "小青蛙"}, "Preserve IDs for the entire tour")
 		_check(game.local_players.members.size() == 2 and game.local_players.members[1].actor.name == &"ally_1", "seat and team survive: " + mode)
 		if mode == "photo":
 			_key(KEY_F4)
@@ -63,6 +75,7 @@ func _run() -> void:
 			_check(game.preliminary_winners == {"photo": "teal", "delivery": "teal", "bowling": "coral"}, "final inherits the winners of all three preliminaries")
 		game.match_controller.finish_match("time")
 		if mode != "crown":
+			_finish_victory_show(game)
 			var summary: String = game.hud.result_label.text
 			var effect: String = {"photo": "队友", "delivery": "动物头", "bowling": "命中"}[mode]
 			_check(summary.contains("30 秒") and summary.contains(effect), "Explain the final charge and effect for " + mode)
@@ -101,6 +114,8 @@ func _run() -> void:
 	await _quick_matches()
 	if current_scene != null and current_scene.scene_file_path == Flow.MENU:
 		await _team_sizes()
+	if current_scene != null and current_scene.scene_file_path == Flow.MENU:
+		await _late_join()
 	if current_scene == null or current_scene.scene_file_path != Flow.MENU:
 		_finish()
 		return
@@ -120,6 +135,12 @@ func _quick_matches() -> void:
 		_pad(device, JOY_BUTTON_START)
 	await _capture("quick-lobby")
 	_pad(2, JOY_BUTTON_A)
+	_check(current_scene._id_form.fields.size() == 4, "Four-player ID confirmation")
+	_pad(2, JOY_BUTTON_B)
+	await process_frame
+	_check(current_scene._lobby.is_visible_in_tree() and not has_meta(Flow.HANDOFF), "Cancel cannot skip confirmation")
+	_pad(2, JOY_BUTTON_A)
+	_pad(2, JOY_BUTTON_A)
 	for replay in 3:
 		if not await _at(Flow.SCENES.crown):
 			return
@@ -130,6 +151,7 @@ func _quick_matches() -> void:
 		_check(game.player.abilities.state.energy == 0.0 and game.player.abilities.state.stored_species == "", "energy and stored skill reset")
 		_check(game.player.get_node("Loadout").get_part("fore_left") == "", "parts reset")
 		var seats: Array = game.local_players.members
+		_check(game.local_players.player_ids == {-1: "玩家1", 2: "玩家2", 5: "玩家3", 7: "玩家4"}, "Confirmed default IDs follow rematches")
 		_check(seats.size() == 4, "quick match seats all four players")
 		for i in seats.size():
 			_check(seats[i].device_id == [-1, 2, 5, 7][i] and seats[i].actor.participant_id == ["player", "ally_1", "bot_1", "bot_2"][i], "same seats and teams across rematches")
@@ -149,12 +171,21 @@ func _quick_matches() -> void:
 		rules.set_carrier("player")
 		rules.advance_match_time(12.0)
 		rules.finish_match("time")
+		_finish_victory_show(game)
 		_check(root.gui_get_focus_owner().text == "决赛再战" and _button(game, "再玩一轮") == null, "quick results only offer replay or home")
 		if replay == 0:
 			await _capture("quick-result")
 			_key(KEY_ENTER)
 		else:
 			_pad(7, JOY_BUTTON_A)
+
+func _finish_victory_show(game: Node) -> void:
+	var show: Node = game.match_presentation.get_node_or_null("PresentationRoot/VictoryShow")
+	_check(show != null, "Split screen should share a victory show for " + game.match_controller.match_mode)
+	if show != null:
+		_pad(game.local_players.members[1].device_id, JOY_BUTTON_A)
+		_check(not game._reset_requested and not game.match_presentation.rematch_available, "A guest cannot advance through the victory show")
+		show._process(show.DURATION)
 
 func _team_sizes() -> void:
 	for size in [1, 3]:
@@ -178,6 +209,7 @@ func _team_sizes() -> void:
 		_check(visible_seats.size() == size * 2, "preview matches team size")
 		await _capture("lobby-%dv%d" % [size, size])
 		menu._launch.pressed.emit()
+		menu._id_form._confirm.pressed.emit()
 		for mode in (["crown"] if size == 1 else Flow.STAGES):
 			if not await _at(Flow.SCENES[mode]):
 				return
@@ -197,6 +229,38 @@ func _team_sizes() -> void:
 		_button(current_scene.get_node("PauseMenu"), "返回主菜单").pressed.emit()
 		if not await _at(Flow.MENU):
 			return
+
+func _late_join() -> void:
+	var menu := current_scene
+	_button(menu, "快速抢头").pressed.emit()
+	menu._launch.pressed.emit()
+	await process_frame
+	_check(root.gui_get_focus_owner() == menu._id_form.fields[0], "Ready to edit the default ID")
+	_key(KEY_ENTER)
+	if not await _at(Flow.SCENES.crown):
+		return
+	var game := current_scene
+	var players: LocalPlayers = game.local_players
+	_check(players.player_ids == {-1: "玩家1"}, "Enter explicitly confirms the prefilled ID")
+	_pad(4, JOY_BUTTON_START)
+	await process_frame
+	_check(paused and players.members.size() == 1 and players._join_form != null, "Late join must wait for an ID")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(not paused and players.members.size() == 1, "Cancelling resumes without a new player")
+	_pad(4, JOY_BUTTON_START)
+	await process_frame
+	players._join_form.fields[0].text = "小螃蟹"
+	_pad(4, JOY_BUTTON_A)
+	await process_frame
+	_check(not paused and players.player_ids.get(4) == "小螃蟹", "Guest ID is tied to the joining controller")
+	game.match_controller._award_points("ally_1", 12)
+	game.match_controller.finish_match("time")
+	var show: Node = game.match_presentation.get_node("PresentationRoot/VictoryShow")
+	_check(show.player_id == "小螃蟹", "The winning guest's confirmed ID is the headline")
+	_finish_victory_show(game)
+	_button(game.hud.result_shade, "返回主菜单").pressed.emit()
+	await _at(Flow.MENU)
 
 func _button(node: Node, title: String) -> Button:
 	for child in node.find_children("*", "Button", true, false):

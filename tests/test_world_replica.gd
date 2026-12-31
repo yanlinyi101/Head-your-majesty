@@ -9,6 +9,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_check_room_ids()
 	_check(not Wire.valid_payload("welcome", [1, "test", [0, 1, 1], 2], -1), "Reject duplicate seats")
 	_check(not Wire.valid_payload("welcome", [0, "test", [0], 1], -1), "LAN must reserve P1 for the host")
 	_check(Wire.valid_payload("welcome", [0, "test", [0], 1], -1, 1), "Spectator host must free P1")
@@ -28,6 +29,10 @@ func _run() -> void:
 		for kind in ["state", "crown"]:
 			_check(Wire.valid_payload(kind, payload, 1, 0, size), "Accept %dv%d snapshot" % [size, size])
 			_check(not Wire.valid_payload(kind, payload, 1, 0, 2), "Reject mismatched roster")
+		var result: Dictionary = match_scene.match_controller._build_result()
+		_check(Wire.valid_payload("result", [payload[1], result], 1, 0, size), "Accept each participant's favorite head")
+		result.favorite_heads["player"] = "king"
+		_check(not Wire.valid_payload("result", [payload[1], result], 1, 0, size), "Reject a crown as a favorite animal head")
 		match_scene.free()
 	for host_defends in [false, true]:
 		_check_lunge(5.0, host_defends, false, "身体命中 · 未掉冠", "受到撞击 · 稳住")
@@ -155,6 +160,43 @@ func _run() -> void:
 		push_error(reason)
 	print("WORLD REPLICA PASSED" if failures.is_empty() else "WORLD REPLICA FAILED")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_room_ids() -> void:
+	_check(Wire.valid_payload("ids", [{0: "玩家1", 3: "客人"}], 1), "Allow a partially confirmed roster")
+	for invalid in [{0: ""}, {0: "    "}, {0: "a".repeat(11)}, {4: "P5"}, {"1": "P2"}, {0: 1}]:
+		_check(not Wire.valid_payload("ids", [invalid], 1), "Reject an invalid ID or seat")
+	# Use an unopened transport to exercise the room gate without a network connection.
+	var session := root.get_node("OnlineSession")
+	session.transport = session.lan
+	session.hosting = true
+	session.phase = session.Phase.ROOM
+	session.seat = 0
+	session.seats = [0, 3]
+	session._peers[42] = 3
+	session.confirm_id(" 玩家1 ")
+	session._handle_request(42, Wire.request(Wire.Request.CONFIRM_ID, 0, 1, ["   "]))
+	session.start_round()
+	_check(session.phase == session.Phase.ROOM and not session.ids_ready(), "An unconfirmed guest blocks launch")
+	session._handle_request(42, Wire.request(Wire.Request.CONFIRM_ID, 0, 2, ["小青蛙"]))
+	_check(session.ids_ready() and session.player_ids == {0: "玩家1", 3: "小青蛙"}, "Only the assigned seat receives the guest ID")
+	session._handle_request(42, Wire.request(Wire.Request.CLEAR_STREAM_ID, 0, 3))
+	_check(session.ids_ready(), "A stream disconnect cannot clear an ordinary guest ID")
+	session.stream_slots = 1
+	session._handle_request(42, Wire.request(Wire.Request.CLEAR_STREAM_ID, 0, 4))
+	_check(not session.ids_ready() and session.player_ids == {0: "玩家1"}, "Disconnecting the browser blocks launch")
+	session._handle_request(42, Wire.request(Wire.Request.CONFIRM_ID, 0, 5, ["新客人"]))
+	_check(session.ids_ready() and session.player_ids[3] == "新客人", "The next browser must confirm its own ID")
+	session.phase = session.Phase.PLAYING
+	session._handle_request(42, Wire.request(Wire.Request.CONFIRM_ID, 0, 6, ["重连客人"]))
+	_check(session.player_ids[3] == "重连客人", "A reconnected browser supplies its own ID during play")
+	session.stream_slots = 0
+	session._handle_request(42, Wire.request(Wire.Request.CONFIRM_ID, 0, 7, ["改名"]))
+	_check(session.player_ids[3] == "重连客人", "Ordinary guests cannot change their ID during play")
+	session.phase = session.Phase.ROOM
+	session._left(42)
+	_check(session.player_ids == {0: "玩家1"}, "A vacated slot cannot hand an ID to the next occupant")
+	session.leave()
+	_check(session.player_ids.is_empty(), "Leaving clears room IDs")
 
 func _check_lunge(speed: float, host_defends: bool, lost: bool, hit: String, received: String) -> void:
 	var host := Team.instantiate()

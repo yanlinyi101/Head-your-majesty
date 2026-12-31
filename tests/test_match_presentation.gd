@@ -36,13 +36,23 @@ func _run() -> void:
 		game.match_controller.advance_match_time(18.0)
 		_check(game.hud.result_label.text.contains("青绿队 获胜") and game.hud.result_label.text.contains("达标"), "Target win should appear on the real result card.")
 		_check(game.bot.has_node("VictoryCrown") and not game.player.has_node("VictoryCrown"), "Only winners should receive the visual award.")
-		_check(presentation.rematch_available and game.get_node("PartPicks").pending.is_empty(), "Finish should close choices and enable rematch.")
+		var show := presentation.get_node_or_null("PresentationRoot/VictoryShow")
+		_check(show != null and not presentation.rematch_available and game.get_node("PartPicks").pending.is_empty(), "The victory show closes choices and holds rematch.")
+		if show != null:
+			_check(show.DURATION >= 5.0 and show.DURATION <= 10.0, "Victory lasts five to ten seconds.")
+			show._process(show.DURATION - 0.5)
+			root.push_input(accept)
+			_check(not game._reset_requested and not presentation.rematch_available, "Confirm cannot restart during the victory show.")
+			show._process(0.5)
+			await process_frame
+		_check(presentation.rematch_available, "Rematch should unlock after the victory show.")
 		root.push_input(accept)
 		await scene_changed
 		await process_frame
 		game = current_scene
 		_check(game.match_controller.team_scores == {"coral": 0, "teal": 0}, "Rematch should reset team scores.")
 		game.match_controller.finish_match("time")
+		_check(game.match_presentation.rematch_available and not game.match_presentation.has_node("PresentationRoot/VictoryShow"), "A draw goes straight to the result actions.")
 		_check(game.hud.result_label.text.contains("平局") and game.hud.result_label.text.contains("超时"), "Timed tie should use the real result screen.")
 		_check(game.find_children("VictoryCrown", "Sprite3D", true, false).is_empty(), "Draws should bow without a winning crown.")
 	game.free()

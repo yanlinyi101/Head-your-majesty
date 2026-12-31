@@ -100,10 +100,12 @@ func _ready() -> void:
 	for child in get_children():
 		if child is CharacterActor:
 			actors.append(child)
+	var track_heads: bool = team_mode and (online == null or online.hosting)
 	for actor in actors:
 		spawn_positions[actor] = actor.global_position
 		actor.abilities.state.drawn.connect(_on_ultra_drawn.bind(actor))
-		match_controller.add_participant(actor.participant_id, actor.team_id if team_mode else "")
+		match_controller.add_participant(actor.participant_id, actor.team_id if team_mode else "",
+			actor.get_node("Loadout") if track_heads else null)
 		# Replicas replay this signal with the gameplay callback disconnected.
 		actor.lunge_hit.connect(impact_confirmed.emit)
 		actor.abilities.ram_crab.skill_hit.connect(impact_confirmed.emit)
@@ -165,6 +167,7 @@ func _ready() -> void:
 		get_tree().remove_meta(STAGE_HANDOFF)
 		preliminary_winners = handoff.winners
 		if local_players != null:
+			local_players.player_ids = handoff.get("player_ids", {})
 			for seat: Dictionary in handoff.seats:
 				local_players.join_device(seat.device, get_node(seat.actor))
 	if team_mode and match_controller.match_mode == "crown" and not preliminary_winners.is_empty():
@@ -223,7 +226,8 @@ func _save_stage_handoff(winners: Dictionary) -> void:
 		for member: Dictionary in local_players.members:
 			if member.device_id >= 0:
 				seats.append({"device": member.device_id, "actor": NodePath(member.actor.name)})
-	get_tree().set_meta(STAGE_HANDOFF, {"winners": winners.duplicate(), "seats": seats, "team_size": team_size})
+	get_tree().set_meta(STAGE_HANDOFF, {"winners": winners.duplicate(), "seats": seats, "team_size": team_size,
+		"player_ids": local_players.player_ids.duplicate() if local_players != null else {}})
 
 func _discard_stage_handoff() -> void:
 	if get_tree().has_meta(STAGE_HANDOFF):

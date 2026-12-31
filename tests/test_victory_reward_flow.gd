@@ -154,6 +154,9 @@ func _switch_from(game: Node, key: Key, path: String) -> void:
 	_check(false, "Key %s opens %s" % [OS.get_keycode_string(key), path])
 
 func _press_result_enter(game: Node, expected_path: String) -> void:
+	var show: Node = game.match_presentation.get_node_or_null("PresentationRoot/VictoryShow")
+	if show != null:
+		show._process(show.DURATION)
 	await _switch_from(game, KEY_ENTER, expected_path)
 
 func _press_reward(key: Key) -> void:

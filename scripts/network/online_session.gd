@@ -25,6 +25,7 @@ var stream_slots := 0
 var _stream_auto := false
 var seat := -1
 var seats: Array = []
+var player_ids := {}
 var team_size := Flow.DEFAULT_TEAM_SIZE
 var device := -1
 var status := ""
@@ -117,8 +118,38 @@ func _opened() -> void:
 		status = "等待好友加入"
 		_log("room opened")
 		changed.emit()
+		if _stream_auto and not spectating:
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--stream-test-id="):
+					confirm_id(arg.trim_prefix("--stream-test-id="))
 	else:
 		_request(Request.HELLO, [build + ("-stream%d" % stream_guest if stream_guest > 0 else "")])
+
+func ids_ready() -> bool:
+	return not seats.is_empty() and player_ids.has_all(seats)
+
+func confirm_id(value: String) -> void:
+	var id := Flow.clean_id(value)
+	if (phase != Phase.ROOM and stream_guest == 0) or seat < 0 or id == "":
+		return
+	if hosting:
+		_set_player_id(seat, id)
+	else:
+		_request(Request.CONFIRM_ID, [id])
+
+func clear_stream_id() -> void:
+	# The worker keeps its seat when the browser disconnects.
+	if stream_guest > 0 and phase == Phase.ROOM:
+		_request(Request.CLEAR_STREAM_ID)
+
+func _set_player_id(slot: int, id: String) -> void:
+	if id == "" or player_ids.get(slot) == id:
+		return
+	player_ids[slot] = id
+	_broadcast("ids", [player_ids])
+	changed.emit()
+	if _stream_auto and phase == Phase.ROOM and stream_ready() and ids_ready():
+		start_round.call_deferred()
 
 func can_set_team_size(value: int) -> bool:
 	if not hosting or phase != Phase.ROOM or value < 1 or value > Flow.MAX_TEAM_SIZE:
@@ -183,12 +214,11 @@ func _accept(peer: int, version: String) -> void:
 	seats.append(slot)
 	_last_seen[peer] = Time.get_ticks_msec()
 	_send(peer, "welcome", [slot, session_id, seats, team_size])
+	_send(peer, "ids", [player_ids])
 	_broadcast("seats", [seats, team_size])
 	status = "P%d 已加入" % (slot + 1)
 	_log(status)
 	changed.emit()
-	if _stream_auto and _peers.size() == stream_slots:
-		start_round.call_deferred()
 
 func _handle_request(peer: int, data: PackedByteArray) -> void:
 	if data.size() < 9 or data.size() > 128:
@@ -211,6 +241,18 @@ func _handle_request(peer: int, data: PackedByteArray) -> void:
 		_send(peer, "pong", [serial])
 		return
 	if data.decode_u32(1) != round_id:
+		return
+	# A browser can reconnect to its own streaming seat during a round.
+	if kind == Request.CONFIRM_ID and (phase == Phase.ROOM or stream_slots > 0):
+		var body := data.slice(9)
+		var value := body.get_string_from_utf8()
+		if value.to_utf8_buffer() == body:
+			_set_player_id(_peers[peer], Flow.clean_id(value))
+		return
+	if phase == Phase.ROOM and kind == Request.CLEAR_STREAM_ID and stream_slots > 0:
+		if player_ids.erase(_peers[peer]):
+			_broadcast("ids", [player_ids])
+			changed.emit()
 		return
 	if phase == Phase.LOADING and kind == Request.LOADED:
 		_loaded[peer] = true
@@ -265,20 +307,32 @@ func _handle_message(kind: String, number: int, serial: int, payload: Array) -> 
 		_log("joined")
 		changed.emit()
 	elif kind == "load" and number == round_id + 1 and phase in [Phase.ROOM, Phase.RESULT]:
+		if not ids_ready():
+			leave("玩家 ID 尚未确认，无法开赛")
+			return
 		_load_round()
 	elif number != round_id or phase < Phase.ROOM:
 		return
 	elif kind == "pong":
 		if payload[0] == _ping_serial and phase != Phase.LOADING:
 			_log("rtt_ms=%d missing_snapshots=%d/%d" % [Time.get_ticks_msec() - _ping_at, _missed, _snapshot])
+	elif kind == "ids" and (phase == Phase.ROOM or stream_guest > 0):
+		for slot in payload[0]:
+			if not seats.has(slot):
+				leave("房主发来的玩家 ID 与席位不符")
+				return
+		player_ids = payload[0]
+		changed.emit()
 	elif kind == "seats":
 		if phase != Phase.ROOM and payload[1] != team_size:
 			leave("比赛中不能更改队伍人数")
 			return
 		for previous in seats:
-			if not payload[0].has(previous) and is_instance_valid(game):
-				game.local_players.replace_with_bot(previous)
-				_log("P%d disconnected -> BOT" % (previous + 1))
+			if not payload[0].has(previous):
+				player_ids.erase(previous)
+				if is_instance_valid(game):
+					game.local_players.replace_with_bot(previous)
+					_log("P%d disconnected -> BOT" % (previous + 1))
 		seats = payload[0]
 		team_size = payload[1]
 		changed.emit()
@@ -309,7 +363,7 @@ func stream_ready() -> bool:
 	return _peers.size() == stream_slots
 
 func start_round() -> void:
-	if not hosting or phase not in [Phase.ROOM, Phase.RESULT]:
+	if not hosting or phase not in [Phase.ROOM, Phase.RESULT] or not ids_ready():
 		return
 	if stream_slots > 0 and not stream_ready():
 		return
@@ -516,6 +570,7 @@ func _left(peer: int) -> void:
 	_last_seen.erase(peer)
 	_last_request.erase(peer)
 	seats.erase(slot)
+	player_ids.erase(slot)
 	if is_instance_valid(game):
 		game.local_players.replace_with_bot(slot)
 	status = "P%d 已离开，电脑补位" % (slot + 1)
@@ -541,6 +596,7 @@ func leave(reason := "") -> void:
 	_last_seen.clear()
 	_last_request.clear()
 	seats.clear()
+	player_ids.clear()
 	seat = -1
 	team_size = Flow.DEFAULT_TEAM_SIZE
 	session_id = ""

@@ -146,6 +146,9 @@ func _test_real_scene_finish() -> void:
 	_check(progress_bars == 2, "Actual HUD supplies one target progress bar for each team.")
 	game.match_controller.advance_match_time(45.0)
 	_check(game.match_controller._finished and game.hud.result_shade.visible, "Target finish uses the actual match result screen.")
+	var show: Node = game.match_presentation.get_node_or_null("PresentationRoot/VictoryShow")
+	_check(show != null and show.seat_id == "P1" and show.character == "木偶",
+		"Winning with only the crown must leave P1's animal head slot empty.")
 	for actor in game.actors:
 		_check(not actor.can_act() and not actor.can_interact(), "Target finish disables each participant's actions.")
 	_check(game.event_log.count("match_finished") == 1, "Actual target finish records one match-finished event.")
@@ -153,7 +156,8 @@ func _test_real_scene_finish() -> void:
 	var final_event: Dictionary = events[events.size() - 1] if not events.is_empty() else {}
 	_check(final_event.get("finish_reason") == "score_target" and final_event.get("target_score") == 90, "Actual event identifies an early target win.")
 	game.free()
-	await process_frame
+	await preload("res://tests/audio_teardown.gd").drain(self)
+	_check(not is_instance_valid(show), "Leaving during the victory show should free the stage.")
 
 func _check(condition: bool, message: String) -> void:
 	checks += 1

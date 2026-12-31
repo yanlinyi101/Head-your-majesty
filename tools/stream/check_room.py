@@ -8,7 +8,7 @@ from aiohttp import ClientSession
 from playwright.async_api import async_playwright
 
 from start import OUT, run
-from room import valid_input
+from room import valid_identity, valid_input
 
 # Observe the first large scene change after a camera turn through the real
 # input channel. Use a strip under the scoreboard, away from the local HUD.
@@ -46,7 +46,24 @@ STATS = """async () => {
 }"""
 
 
+async def confirm_id(page, number):
+    await page.wait_for_selector("#identity")
+    assert await page.input_value("#playerId") == f"玩家{number}"
+    assert await page.is_hidden("#stage")
+    if number == 1:
+        for invalid in ("　 ", "12345678901", "A\u200b"):
+            await page.fill("#playerId", invalid)
+            await page.click("#confirmId")
+            assert await page.is_visible("#identity") and await page.is_hidden("#stage")
+        await page.fill("#playerId", "  猫队长  ")
+    await page.click("#confirmId")
+
+
 async def check(room):
+    assert valid_identity({"player_id": "玩家1"})
+    for invalid in ("", " ", 12, "A\u200b", "01234567890", "\u0301"):
+        assert not valid_identity({"player_id": invalid})
+    assert not valid_identity({"player_id": "玩家1", "seat": 2})
     state = dict(keys=["KeyW"], dx=0, dy=0, pad=[0] * 4, buttons=0, bits=0)
     assert valid_input(state)
     for extra in (dict(stream=True), dict(keys=["F8"]), dict(keys=[{}]), dict(bits=-1), dict(pad=[9]*4),
@@ -75,6 +92,7 @@ async def check(room):
                 await p.screenshot(path=OUT / "gate.png")
             await p.click("#join")
             try:
+                await confirm_id(p, seat.number)
                 await p.wait_for_function("document.querySelector('video').videoWidth === 1280", timeout=30000)
             except Exception:
                 print(seat.number, await p.inner_text("body"))

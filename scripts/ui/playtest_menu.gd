@@ -4,6 +4,7 @@ const Flow := preload("res://scripts/game/playtest_flow.gd")
 const Settings := preload("res://scripts/ui/control_settings.gd")
 const Bindings := preload("res://scripts/util/control_bindings.gd")
 const LobbyPlayers := preload("res://scripts/game/local_players.gd")
+const PlayerIdForm := preload("res://scripts/ui/player_id_form.gd")
 const GOLD := Color("f7c772")
 const CREAM := Color("fff1d4")
 const STAGE_ART := preload("res://assets/ui/playtest_menu.png")
@@ -27,6 +28,7 @@ var _join_hint: Label
 var _seat_labels: Array[Label] = []
 var _devices: Array[int] = []
 var _leaving := false
+var _id_form: PlayerIdForm
 
 func _ready() -> void:
 	get_window().title = "Heads Off Party · 陛下，头掉了！"
@@ -110,6 +112,15 @@ func _show_online() -> void:
 	_lobby.hide()
 	_online.show()
 	_settings.set_process_input(false)
+	if _session.phase == _session.Phase.ROOM and _session.seat >= 0 and _session.stream_guest == 0 and not _session.player_ids.has(_session.seat):
+		# Seat changes and other players confirming must not erase an edit in progress.
+		if _id_form == null:
+			_open_ids(_session.seat + 1, 1, "确认 ID")
+			_id_form.confirmed.connect(func(ids): _session.confirm_id(ids[0]))
+			_id_form.cancelled.connect(_session.leave)
+		return
+	if _id_form != null:
+		_close_ids()
 	for child in _online.get_children():
 		_online.remove_child(child)
 		if child != _address and child != _device:
@@ -153,6 +164,8 @@ func _show_online() -> void:
 				owner_name = "你"
 			if i == 0 and (not streaming or (_session.hosting and not _session.spectating)):
 				owner_name += "  ·  房主"
+			if _session.seats.has(i):
+				owner_name += "  ·  " + str(_session.player_ids.get(i, "待确认 ID"))
 			_label(_online, "P%d    %s队   ·   %s" % [i + 1, "珊瑚" if i % 2 == 0 else "青绿", owner_name], 17, Color("ffb294") if i % 2 == 0 else Color("a2e0cf"))
 		if not _session.spectating and _session.stream_guest == 0:
 			_add_device_selector()
@@ -164,7 +177,7 @@ func _show_online() -> void:
 			if _session.transport == _session.steam:
 				focus = _button(_online, "邀请 Steam 好友", _invite)
 			var launch := _button(_online, "开始比赛", _session.start_round)
-			launch.disabled = not _session.stream_ready() if streaming else _session.seats.size() < 2
+			launch.disabled = not _session.ids_ready() or (not _session.stream_ready() if streaming else _session.seats.size() < 2)
 			if not launch.disabled:
 				focus = launch
 		if _session.stream_guest == 0:
@@ -206,7 +219,7 @@ func _build_lobby() -> void:
 		_seat_labels.append(_label(_lobby, "", 17, CREAM))
 	_join_hint = _label(_lobby, "", 15, CREAM)
 	_space(_lobby, 4)
-	_launch = _button(_lobby, "开赛", _start_match)
+	_launch = _button(_lobby, "下一步 · 玩家 ID", _show_local_ids)
 	_button(_lobby, "返回", _show_home)
 	_label(_lobby, "比赛中按 Esc 暂停", 14, CREAM)
 
@@ -321,11 +334,15 @@ func _update_seats() -> void:
 func _on_connection_changed(device: int, connected: bool) -> void:
 	if _online.visible:
 		_show_online()
-	if not connected:
+	elif not connected and _devices.has(device):
+		if _id_form != null:
+			_close_ids()
 		_devices.erase(device)
 		_update_seats()
 
 func _input(event: InputEvent) -> void:
+	if _id_form != null:
+		return
 	if _online.visible and event.is_action_pressed("ui_cancel") and not _device.get_popup().visible:
 		if _session.phase == _session.Phase.OFF:
 			_exit_online()
@@ -361,12 +378,35 @@ func _open_feedback() -> void:
 			if is_instance_valid(previous) and previous.is_inside_tree():
 				previous.grab_focus(), CONNECT_ONE_SHOT)
 
-func _start_match() -> void:
+func _open_ids(first: int, count: int, action: String) -> void:
+	_sheet.hide()
+	_settings.set_process_input(false)
+	_id_form = PlayerIdForm.new()
+	add_child(_id_form)
+	_id_form.setup(first, count, action)
+
+func _close_ids() -> void:
+	_id_form.hide()
+	_id_form.queue_free()
+	_id_form = null
+	_sheet.show()
+	if _lobby.visible:
+		_settings.set_process_input(true)
+		_launch.grab_focus()
+
+func _show_local_ids() -> void:
+	_open_ids(1, _devices.size() + 1, "确认 ID 并开赛")
+	_id_form.confirmed.connect(_start_match)
+	_id_form.cancelled.connect(_close_ids)
+
+func _start_match(ids: Array[String]) -> void:
 	var seats: Array[Dictionary] = []
+	var player_ids := {-1: ids[0]}
 	for i in _devices.size():
 		var actor: String = "Bot" if _team_size == 1 else LobbyPlayers.BOT_JOIN_ORDER[i]
 		seats.append({"device": _devices[i], "actor": NodePath(actor)})
-	get_tree().set_meta(Flow.HANDOFF, {"winners": {}, "seats": seats, "team_size": _team_size})
+		player_ids[_devices[i]] = ids[i + 1]
+	get_tree().set_meta(Flow.HANDOFF, {"winners": {}, "seats": seats, "team_size": _team_size, "player_ids": player_ids})
 	_enter(Flow.SCENES[_first_stage])
 
 func _enter(path: String) -> void:

@@ -41,9 +41,19 @@ func _capture() -> void:
 	# Drive the real TeamMain finish path: attach the actual KingHead, then let
 	# MatchController award the target score and emit match_finished.
 	controller.set_held_participants([])
+	game.player.get_node("Loadout").equip_limb_pair("fore", "crab")
+	game.player.get_node("Loadout").equip_limb_pair("hind", "cat")
+	game.player.get_node("Loadout").set_part("head", "cat")
+	controller.advance_match_time(5.0)
 	game._wear_head(game.player)
 	game.match_controller.advance_match_time(90.0)
-	await create_timer(1.65).timeout
+	var show := game.get_node("MatchPresentation/PresentationRoot/VictoryShow")
+	for sample in [[0.92, "cheer"], [3.0, "spin"], [5.1, "wave"], [6.6, "pose"]]:
+		while show._elapsed < sample[0]:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		_save(output_dir + "/mvp-" + sample[1] + ".png")
+	await show.finished
 	if not game.match_controller._finished or not game.hud.result_label.text.contains("90") or not game.hud.result_label.text.contains("达标"):
 		push_error("Missing real target-score result in capture.")
 		quit(1)

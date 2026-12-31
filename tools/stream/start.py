@@ -38,6 +38,8 @@ class Games:
         args = [f"--stream-{'play' if play else 'host'}={len(room.seats)}"]
         if auto:
             args.append("--stream-auto")
+            if play:
+                args.append("--stream-test-id=玩家1")
         self.launch("host", ["--position", "32,48"] if not auto else ["--position", "31000,0", "--audio-driver", "Dummy"], args)
         for _ in range(300):
             if b"room opened" in (OUT / "host.stdout").read_bytes():

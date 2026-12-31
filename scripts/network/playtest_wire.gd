@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Client requests have a fixed schema. A peer never supplies an actor, position or score.
-enum Request { HELLO, LOADED, INPUT, PICK, PING, LEAVE }
+enum Request { HELLO, LOADED, INPUT, PICK, PING, LEAVE, CONFIRM_ID, CLEAR_STREAM_ID }
 const Flow := preload("res://scripts/game/playtest_flow.gd")
 const Replica := preload("res://scripts/network/world_replica.gd")
 const MAX_STATE := 131072
@@ -13,7 +13,7 @@ static func request(kind: int, round_id: int, sequence: int, values: Array = [])
 	data.encode_u32(1, round_id)
 	data.encode_u32(5, sequence)
 	match kind:
-		Request.HELLO:
+		Request.HELLO, Request.CONFIRM_ID:
 			data.append_array(values[0].to_utf8_buffer())
 		Request.INPUT:
 			data.resize(27)
@@ -69,6 +69,16 @@ static func valid_payload(kind: String, payload: Array, seat: int, stream_guest 
 			return allowed and _valid_seats(payload[2], payload[0], stream_guest > 0, payload[3])
 		"seats":
 			return payload.size() == 2 and _valid_seats(payload[0], seat, stream_guest > 0, payload[1])
+		"ids":
+			if payload.size() != 1 or not payload[0] is Dictionary or payload[0].size() > team_size * 2:
+				return false
+			for slot in payload[0]:
+				if not slot is int or slot < 0 or slot >= team_size * 2:
+					return false
+				var value: Variant = payload[0][slot]
+				if not value is String or value == "" or Flow.clean_id(value) != value:
+					return false
+			return true
 		"closed", "load", "play", "room":
 			return payload.is_empty()
 		"reject":
@@ -87,7 +97,18 @@ static func valid_payload(kind: String, payload: Array, seat: int, stream_guest 
 		"state", "crown":
 			return payload.size() == 2 and payload[0] is int and _valid_state(payload[1], team_size)
 		"result":
-			return payload.size() == 2 and _valid_state(payload[0], team_size) and payload[1] is Dictionary and payload[1].has_all(["finish_reason", "winners", "team_scores", "is_tie"])
+			if payload.size() != 2 or not _valid_state(payload[0], team_size) or not payload[1] is Dictionary:
+				return false
+			var result: Dictionary = payload[1]
+			if not result.has_all(["finish_reason", "winners", "team_scores", "is_tie", "contributions", "favorite_heads", "hits", "blocks"]):
+				return false
+			if not result.contributions is Dictionary or not result.favorite_heads is Dictionary or result.contributions.size() != team_size * 2:
+				return false
+			for id in result.contributions:
+				var head: Variant = result.favorite_heads.get(id)
+				if head != "" and head not in CharacterLoadout.SPECIES:
+					return false
+			return true
 	return false
 
 static func _valid_seats(values: Variant, seat: int, streaming: bool, team_size: Variant) -> bool:

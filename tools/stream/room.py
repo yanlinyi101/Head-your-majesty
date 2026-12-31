@@ -4,6 +4,7 @@ import json
 import secrets
 import socket
 import time
+import unicodedata
 from pathlib import Path
 
 from aiohttp import web
@@ -15,6 +16,15 @@ from media_stream import Audio, Video, receive, send
 PAGES = Path(__file__).parent
 H264 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"]
 KEYS = {"Key" + k for k in "WASDRCEQF"} | {"Space", "Digit1", "Digit2", "Digit3"}
+
+
+def valid_identity(data):
+    if not isinstance(data, dict) or data.keys() != {"player_id"}:
+        return False
+    name = data["player_id"]
+    return (isinstance(name, str) and 1 <= len(name) <= 10 and name == name.strip()
+            and all(unicodedata.category(c) not in {"Zl", "Zp"} and not unicodedata.category(c).startswith("C") for c in name)
+            and any(unicodedata.category(c)[0] in "LNPS" for c in name))
 
 
 def valid_input(data):
@@ -105,9 +115,7 @@ class Seat:
         async def state():
             if self.pc is not pc:
                 return
-            if pc.connectionState == "connected":
-                send(self.sock, {"stream": True, "mark": self.mark})
-            elif pc.connectionState in ("failed", "closed"):
+            if pc.connectionState in ("failed", "closed"):
                 await self.release(pc)
 
         @pc.on("datachannel")
@@ -119,10 +127,11 @@ class Seat:
             channel = dc
             dc.on("close", lambda: asyncio.create_task(self.release(pc)))
             window, count = time.monotonic(), 0
+            confirmed = False
 
             @dc.on("message")
             def input_message(msg):
-                nonlocal window, count
+                nonlocal window, count, confirmed
                 if self.pc is not pc or not isinstance(msg, str) or len(msg) > 1024:
                     return
                 now = time.monotonic()
@@ -133,7 +142,10 @@ class Seat:
                     return
                 try:
                     data = json.loads(msg)
-                    if valid_input(data):
+                    if not confirmed and valid_identity(data):
+                        send(self.sock, {"stream": True, "mark": self.mark, "player_id": data["player_id"]})
+                        confirmed = True
+                    elif confirmed and valid_input(data):
                         send(self.sock, data)
                         self.inputs += 1
                 except (ValueError, RecursionError):

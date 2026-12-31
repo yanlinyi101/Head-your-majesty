@@ -5,6 +5,7 @@ const MatchController := preload("res://scripts/game/match_controller.gd")
 const PlaytestFlow := preload("res://scripts/game/playtest_flow.gd")
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
+const VictoryShow := preload("res://scripts/ui/victory_show.gd")
 
 var current_cue := ""
 var rematch_available := false
@@ -182,7 +183,7 @@ func show_match_event(kind: String, payload: Dictionary = {}) -> void:
 		"drop": _show_cue("掉冠！", "注意地上的国王头，马上反抢", 1.4)
 
 func show_result(result: Dictionary) -> void:
-	rematch_available = true
+	_opening_skip_available = false
 	_set_cue_visible(false)
 	var team_scores: Dictionary = result.get("team_scores", {})
 	if _match_mode() != "crown":
@@ -197,26 +198,32 @@ func show_result(result: Dictionary) -> void:
 		current_cue = "%s\n%s · %s" % [title, tally, reason]
 	var game := get_parent()
 	if game != null and game.get("hud") != null:
-		# Leave the actors visible for their curtain call. Enter/F5 work immediately.
 		var shade: Control = game.hud.result_shade
 		var board := preload("res://scripts/ui/tv_contributions.gd").new()
 		board.name = "Contributions"
 		shade.add_child(board)
 		shade.move_child(board, 0)
 		board.setup(game, result)
-		_add_rematch_to_hud(game.hud)
 		shade.modulate.a = 0.0
 		create_tween().tween_property(shade, "modulate:a", 1.0, 0.35).set_delay(1.15)
+		if result.is_tie:
+			_add_rematch_to_hud(game.hud, false)
+		else:
+			var show := VictoryShow.new()
+			show.name = "VictoryShow"
+			$PresentationRoot.add_child(show)
+			show.finished.connect(_add_rematch_to_hud.bind(game.hud, true))
+			show.setup(game, result)
 	_play_result_pose(result)
 
-func _add_rematch_to_hud(hud: CanvasLayer) -> void:
+func _add_rematch_to_hud(hud: CanvasLayer, after_show: bool) -> void:
 	var shade := hud.get_node_or_null("Root/ResultShade")
 	if shade == null:
 		return
 	if get_parent().has_node("OnlineMenu"):
-		rematch_available = false
-		get_parent().get_node("OnlineMenu").result_actions(shade)
+		get_parent().get_node("OnlineMenu").result_actions(shade, after_show)
 		return
+	rematch_available = true
 	if get_tree().has_meta(PlaytestFlow.ACTIVE):
 		_add_public_result_actions(shade)
 		return

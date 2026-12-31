@@ -26,6 +26,9 @@
   #status { margin:26px 0 14px; color:var(--mint) }
   #join { background:var(--gold); color:var(--ink); font-size:20px; padding:12px 52px; box-shadow:0 5px #bc7240 }
   #join:active { transform:translateY(3px); box-shadow:0 2px #bc7240 }
+  #identity { width:min(340px,100%); text-align:left }
+  #playerId { display:block; width:100%; margin:6px 0 14px; padding:9px 12px; border:1px solid var(--mint); border-radius:8px; background:#101c2c; color:var(--cream); font:inherit; font-size:20px }
+  #confirmId { background:var(--gold); color:var(--ink) }
   #gate:has(#exchange:not([hidden])) .crown { width:78px }
   #gate:has(#exchange:not([hidden])) h1 { font-size:38px }
   #gate:has(#exchange:not([hidden])) .guide { display:none }
@@ -67,6 +70,14 @@
   <div class="brand">HEADS OFF PARTY</div>
   <div id="status" role="status">封闭试玩　·　请使用电脑上的 Chrome 或 Edge</div>
   <button id="join">进入试玩</button>
+  <form id="identity" hidden>
+    <label for="playerId">玩家 ID　·　1–10 个字符</label>
+    <input id="playerId" autocomplete="off" spellcheck="false" required>
+    <div class="row">
+      <button id="cancelId" type="button">取消</button>
+      <button id="confirmId" type="submit">确认 ID 并进入</button>
+    </div>
+  </form>
   <section id="exchange" hidden>
     <div class="row">
       <label for="requestCode">1　私聊发给房主</label>
@@ -109,6 +120,7 @@ const gate = el("gate"), stage = el("stage"), video = el("screen"), join = el("j
 const token = location.hash.slice(1);
 const direct = location.protocol === "file:";
 const requestCode = el("requestCode"), replyCode = el("replyCode");
+const identity = el("identity"), playerId = el("playerId");
 const directFailure = "直连失败，网络可能限制了点对点连接。请检查网络后重新生成请求码。";
 let pc, channel, watchdog, sampler, reporter;
 
@@ -135,6 +147,8 @@ function finish(message) {
   gate.hidden = false;
   el("status").textContent = message;
   clearExchange();
+  identity.hidden = true;
+  identity.onsubmit = null;
   join.hidden = false;
   join.disabled = false;
   join.textContent = direct ? "重新生成请求码" : "重新连接";
@@ -180,6 +194,7 @@ el("copyRequest").onclick = async () => {
   }
 };
 el("cancel").onclick = () => finish("本次请求已取消。");
+el("cancelId").onclick = () => finish("已取消加入。");
 
 async function showRequest(peer, sdp) {
   const id = crypto.randomUUID().replace(/-/g, "");
@@ -239,14 +254,33 @@ async function connect() {
     if (pc !== peer) return;
     clearTimeout(watchdog);
     clearExchange();
-    gate.hidden = true;
-    stage.hidden = false;
-    el("metrics").textContent = "接收画面中…";
-    video.srcObject = stream;
-    play();
-    video.focus();
-    sampler = setInterval(sendInput, 1000/60);
-    reporter = setInterval(reportStats(peer), 1000);
+    join.hidden = true;
+    identity.hidden = false;
+    const seat = el("seat").textContent;
+    el("status").textContent = seat + "　·　确认你的 ID，胜利时将在结算画面展示";
+    playerId.value = "玩家" + seat.slice(1);
+    playerId.focus();
+    playerId.select();
+    identity.onsubmit = event => {
+      event.preventDefault();
+      const id = playerId.value.trim();
+      if ([...id].length > 10 || /[\p{C}\p{Zl}\p{Zp}]/u.test(id) || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(id)) {
+        el("status").textContent = "请输入 1–10 个字符的 ID，不能只填空格或包含不可见字符";
+        playerId.focus();
+        return;
+      }
+      if (pc !== peer || input.readyState !== "open") return;
+      input.send(JSON.stringify({player_id:id}));
+      identity.hidden = true;
+      gate.hidden = true;
+      stage.hidden = false;
+      el("metrics").textContent = "接收画面中…";
+      video.srcObject = stream;
+      play();
+      video.focus();
+      sampler = setInterval(sendInput, 1000/60);
+      reporter = setInterval(reportStats(peer), 1000);
+    };
   };
   try {
     for (const kind of ["audio", "video"]) {

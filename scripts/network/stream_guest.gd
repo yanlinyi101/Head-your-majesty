@@ -5,6 +5,7 @@ extends Node
 const SIZE := Vector2i(1280, 720)
 const MARK_POSITIONS := [Vector2(40, 148), Vector2(1060, 424), Vector2(1020, 158), Vector2(68, 432)]
 const Controller := preload("res://scripts/characters/player_controller.gd")
+const Flow := preload("res://scripts/game/playtest_flow.gd")
 const PRESS_KEYS := ["Space", "KeyC", "KeyE", "KeyQ", "KeyF", "KeyA", "KeyD"]
 const PRESS_BUTTONS := [0, 1, 2, 3, 5] # Standard browser gamepad A, B, X, Y, RB.
 const PICK_BUTTONS := [14, 12, 15] # D-pad left, up, right.
@@ -14,6 +15,7 @@ var _peer: StreamPeerTCP
 var _audio: AudioEffectCapture
 var _mark: Label
 var _active := false
+var _pending_id := ""
 var _pending: Array[PackedByteArray] = []
 var _line := ""
 var _move := Vector2.ZERO
@@ -77,6 +79,9 @@ func _process(_delta: float) -> void:
 			var state = JSON.parse_string(lines[i])
 			if state is Dictionary:
 				_receive(state)
+	if _pending_id != "" and _session.phase >= _session.Phase.ROOM:
+		_session.confirm_id(_pending_id)
+		_pending_id = ""
 	_mark.position = MARK_POSITIONS[int(Time.get_ticks_msec() / 9000.0) % MARK_POSITIONS.size()]
 	_flush()
 
@@ -117,6 +122,11 @@ func _flush() -> void:
 func _receive(state: Dictionary) -> void:
 	if state.has("stream"):
 		_active = state.stream == true
+		_pending_id = ""
+		if not _active:
+			_session.clear_stream_id()
+		else:
+			_pending_id = Flow.clean_id(state.player_id)
 		if _active and state.has("mark"):
 			_mark.text = "内测 · P%d · %s" % [_session.stream_guest, state.mark]
 		_audio.clear_buffer()

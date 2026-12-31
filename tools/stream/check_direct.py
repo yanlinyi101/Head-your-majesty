@@ -9,7 +9,7 @@ from zipfile import ZipFile
 from aiohttp import ClientSession
 from playwright.async_api import async_playwright
 
-from check_room import STATS, TURN
+from check_room import STATS, TURN, confirm_id
 from direct import decode_request
 from package_player import PACKAGE, build
 from start import OUT, run
@@ -72,6 +72,7 @@ async def check(room):
         for i, page in pages:
             await page.fill("#replyCode", answers[i - 1])
             await page.click("#applyReply")
+        await asyncio.gather(*(confirm_id(page, i) for i, page in pages))
         for i, page in pages:
             await page.wait_for_function("document.querySelector('video').videoWidth === 1280")
             assert await page.inner_text("#seat") == f"P{i}"

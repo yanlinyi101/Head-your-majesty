@@ -75,7 +75,7 @@ func _close() -> void:
 	get_parent().local_players.set_input_blocked(false)
 	get_parent().get_node("PartPicks/PickPanel").show()
 
-func result_actions(shade: Control) -> void:
+func result_actions(shade: Control, after_show: bool) -> void:
 	var row := HBoxContainer.new()
 	row.name = "ResultActions"
 	row.theme = preload("res://assets/ui/playtest_theme.tres")
@@ -99,7 +99,10 @@ func result_actions(shade: Control) -> void:
 			_button(row, "离开房间", _session.leave)
 		else:
 			return
-	# Keep the final jump or confirm press from activating an invisible button.
+	if after_show:
+		_enable_result_actions(row)
+		return
+	# On a draw the buttons are created before the result has faded in.
 	for button: Button in row.find_children("*", "Button", false, false):
 		button.disabled = true
 	row.create_tween().tween_callback(_enable_result_actions.bind(row)).set_delay(1.5)

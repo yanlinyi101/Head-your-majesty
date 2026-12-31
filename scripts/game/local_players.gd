@@ -8,11 +8,17 @@ const ActionCoach := preload("res://scripts/ui/action_coach.gd")
 const TV := preload("res://scripts/ui/tv_graphics.gd")
 const TVPlayer := preload("res://scripts/ui/tv_player_overlay.gd")
 const ScoreStrip := preload("res://scripts/ui/tv_score_strip.gd")
+const PlayerIdForm := preload("res://scripts/ui/player_id_form.gd")
+const Flow := preload("res://scripts/game/playtest_flow.gd")
 const LOCAL_PLAYER_LIMIT := 4
 const BOT_JOIN_ORDER := ["ally_1", "Bot", "bot_2"]
 
 var main: Node
 var members: Array[Dictionary] = []
+var player_ids := {}
+var _join_form: PlayerIdForm
+var _joining_device := -1
+var _prior_mouse_mode: Input.MouseMode
 var controllers_by_device: Dictionary = {}
 var _viewports: Array[SubViewport] = []
 var _split_layer: CanvasLayer
@@ -133,6 +139,7 @@ func leave_device(device_id: int) -> void:
 	if is_instance_valid(controller):
 		controller.free()
 	controllers_by_device.erase(device_id)
+	player_ids.erase(device_id)
 	members.remove_at(index)
 	_update_hud_count()
 	_rebuild_views()
@@ -201,8 +208,29 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _configured or _is_blocked() or not _focused:
 		return
 	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed:
-		join_device(event.device)
+		if not get_tree().has_meta(Flow.ACTIVE):
+			join_device(event.device)
+		elif not controllers_by_device.has(event.device) and members.size() < LOCAL_PLAYER_LIMIT and _next_bot_actor() != null:
+			_joining_device = event.device
+			_prior_mouse_mode = Input.mouse_mode
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			get_tree().paused = true
+			_join_form = PlayerIdForm.new()
+			# Receive cancel before the pause menu consumes Escape.
+			main.add_child(_join_form)
+			_join_form.setup(members.size() + 1, 1, "确认 ID 并加入")
+			_join_form.confirmed.connect(_finish_join)
+			_join_form.cancelled.connect(_finish_join)
 		get_viewport().set_input_as_handled()
+
+func _finish_join(ids: Array[String] = []) -> void:
+	_join_form.queue_free()
+	_join_form = null
+	Input.mouse_mode = _prior_mouse_mode
+	get_tree().paused = false
+	if not ids.is_empty() and join_device(_joining_device):
+		player_ids[_joining_device] = ids[0]
+	_joining_device = -1
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -214,6 +242,8 @@ func _notification(what: int) -> void:
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
 	if not connected:
+		if device_id == _joining_device:
+			_finish_join()
 		leave_device(device_id)
 
 func _suspend_controllers() -> void:

@@ -55,12 +55,16 @@ func _run() -> void:
 	await _capture("online")
 	if role == "host":
 		_click("局域网建房")
+		net.confirm_id("　 ")
+		net.start_round()
+		_check(net.phase == net.Phase.ROOM and not net.ids_ready(), "cannot launch without an ID")
+		_confirm_id()
 		_check(net.team_size == 2, "default team size")
 		if team_size != 2:
 			_click("%dv%d" % [team_size, team_size])
 		_check(net.team_size == team_size, "host could not select team size")
 		print("ROOM READY")
-		await _until(func(): return net.seats.size() == count, "all seats")
+		await _until(func(): return net.seats.size() == count and net.ids_ready(), "all seats and IDs")
 		await _capture("room")
 		if count >= 4:
 			net.set_team_size(1)
@@ -80,6 +84,7 @@ func _run() -> void:
 			_pass()
 			return
 		await _until(func(): return net.seat > 0, "assigned")
+		_confirm_id()
 		_check(net.team_size == team_size, "wrong room size on join")
 		net.set_team_size(1 if team_size != 1 else 3)
 		_check(net.team_size == team_size, "guest changed the room size")
@@ -128,6 +133,9 @@ func _run() -> void:
 			await create_timer(1.6 if number == 1 else 0.6).timeout
 			_check(picks.pending.is_empty(), "picks pending")
 			var wearer: CharacterActor = game.actors[1]
+			wearer.get_node("Loadout").set_part("head", "frog")
+			clock.advance_match_time(5.0)
+			wearer.get_node("Loadout").set_part("head", "")
 			game.king_head.attach_to_carrier(wearer.participant_id, wearer)
 			clock.advance_match_time(3.0)
 			await create_timer(0.45).timeout
@@ -155,12 +163,18 @@ func _run() -> void:
 		await _until(func(): return net.phase == net.Phase.RESULT, "finish")
 		_check(events == ["wear bot_1", "drop bot_1", "reset", "wear bot_1"], "unexpected crown sequence " + str(events))
 		_check(game._stage_result.winners == ["teal"] and clock.team_scores.teal == 90 and game.hud.result_shade.visible, "wrong result")
+		var show: Node = game.match_presentation.get_node_or_null("PresentationRoot/VictoryShow")
+		_check(show != null and show.seat_id == "P2" and show.player_id == "青蛙队长2" and show.character == "青蛙",
+			"all peers must display the winner's confirmed ID and most worn animal")
 		if impaired:
 			_check(net._missed > 0, "no lost packets detected")
 			print("IMPAIRED missing=", net._missed, " total=", net._snapshot)
 		await process_frame
 		if role == "host":
-			await create_timer(1.8).timeout
+			var actions_ready := func() -> bool:
+				var actions: Node = game.hud.result_shade.get_node_or_null("ResultActions")
+				return actions != null and not actions.get_child(0).disabled
+			await _until(actions_ready, "host result actions")
 			await _capture("result%d" % number)
 			_click("同房再战" if number == 1 else "返回房间")
 	await _until(func(): return net.phase == net.Phase.ROOM and current_scene != null and current_scene.scene_file_path == Flow.MENU, "return to room")
@@ -175,14 +189,24 @@ func _run() -> void:
 	if role == "host":
 		if count >= 4:
 			print("VACANCY")
-			await _until(func(): return net.seats.size() == count, "player rotation")
+			await _until(func(): return net.seats.size() == count and net.ids_ready(), "player rotation")
 		await create_timer(0.65).timeout
 		_click("解散房间")
 	else:
 		await _until(func(): return net.phase == net.Phase.OFF, "host departure")
+		if impaired:
+			# Let the last delayed packets arrive after the results scene is gone.
+			await create_timer(0.12).timeout
+			_check(root.find_child("VictoryShow", true, false) == null, "late packet reopened the victory show")
 		_check(net.status.contains("房主"), "no disconnect message")
 	_check(net.team_size == 2, "leaving did not reset default size")
 	_pass()
+
+func _confirm_id() -> void:
+	var form: Node = current_scene._id_form
+	_check(form != null and form.fields[0].text == "玩家%d" % (net.seat + 1), "seat default")
+	form.fields[0].text = " 青蛙队长%d " % (net.seat + 1)
+	_click("确认 ID")
 
 func _delayed_packet(peer: int, data: PackedByteArray) -> void:
 	var message: Array = net.Wire.read_message(data)

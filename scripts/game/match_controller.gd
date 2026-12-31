@@ -26,7 +26,18 @@ var participant_teams: Dictionary = {}
 var team_mode := false
 var current_carrier_id := ""
 var last_loose_from_id := ""
-var match_time_remaining := Tuning.MATCH_SECONDS
+var _loadouts: Dictionary[String, CharacterLoadout] = {}
+var _head_seconds := {}
+var match_time_remaining := Tuning.MATCH_SECONDS:
+	set(value):
+		# Count only elapsed match time, excluding pauses and time after the result.
+		if not _finished and value < match_time_remaining:
+			for id in _loadouts:
+				var species := _loadouts[id].get_part("head")
+				if species != "" and id != current_carrier_id:
+					var times: Dictionary = _head_seconds[id]
+					times[species] = times.get(species, 0.0) + (match_time_remaining - value)
+		match_time_remaining = value
 var _point_accumulators: Dictionary = {}
 var _held_participants: Array[String] = []
 var _hold_stability_time := 0.0
@@ -35,12 +46,15 @@ var _finished := false
 var _finish_reason := ""
 var _part_pick_at_sixty := false
 
-func add_participant(participant_id: String, team_id: String = "") -> void:
+func add_participant(participant_id: String, team_id: String = "", loadout: CharacterLoadout = null) -> void:
 	if _finished:
 		return
 	if not scores.has(participant_id):
 		scores[participant_id] = 0
 		_point_accumulators[participant_id] = 0.0
+		_head_seconds[participant_id] = {}
+	if loadout != null:
+		_loadouts[participant_id] = loadout
 	if team_id != "":
 		team_mode = true
 		participant_teams[participant_id] = team_id
@@ -278,8 +292,17 @@ func _target_team_id() -> String:
 func _build_result() -> Dictionary:
 	_refresh_team_scores()
 	var contributions := {}
+	var favorite_heads := {}
 	for id in scores:
 		contributions[id] = float(scores[id]) + float(_point_accumulators[id])
+		var times: Dictionary = _head_seconds[id]
+		favorite_heads[id] = ""
+		var longest := 0.0
+		# Dictionary insertion order keeps the first worn head on equal totals.
+		for species in times:
+			if times[species] > longest + SCORE_EPSILON:
+				favorite_heads[id] = species
+				longest = times[species]
 	var highest := -1
 	var winners: Array[String] = []
 	var result_scores := team_scores if team_mode else scores
@@ -299,6 +322,7 @@ func _build_result() -> Dictionary:
 		"is_tie": winners.size() > 1,
 		"scores": scores.duplicate(true),
 		"contributions": contributions,
+		"favorite_heads": favorite_heads,
 		"hits": hits.duplicate(),
 		"blocks": blocks.duplicate(),
 		"team_scores": team_scores.duplicate(true)
